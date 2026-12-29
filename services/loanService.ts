@@ -199,3 +199,58 @@ export async function reviewLoanApplication(
     wrapNetworkError(error);
   }
 }
+
+/**
+ * Cashier or Boss: Marks an approved loan as disbursed and records the amount.
+ * Reduces Total Demand on the Boss dashboard in real time.
+ */
+export async function disburseLoanApplication(
+  loanId: string,
+  amount?: number
+): Promise<LoanApplicationRecord> {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/loans/${encodeURIComponent(loanId)}/disburse`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify(amount ? { amount } : {}),
+      }
+    );
+
+    const data = await parseLoanResponse<{
+      application: LoanApplicationRecord;
+    }>(response);
+    return data.application;
+  } catch (error) {
+    wrapNetworkError(error);
+  }
+}
+
+/**
+ * Boss-only: Permanently deletes a loan application.
+ */
+export async function deleteLoanApplication(
+  loanId: string
+): Promise<{ ok: boolean; deletedId: string }> {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/loans/${encodeURIComponent(loanId)}`,
+      {
+        method: "DELETE",
+        headers: { Accept: "application/json" },
+        credentials: "include",
+      }
+    );
+
+    return await parseLoanResponse<{ ok: boolean; deletedId: string }>(
+      response
+    );
+  } catch (error) {
+    wrapNetworkError(error);
+  }
+}

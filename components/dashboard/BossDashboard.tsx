@@ -7,6 +7,7 @@ import {
   Building2,
   CheckCircle2,
   FileCheck2,
+  FileSpreadsheet,
   LayoutDashboard,
   Loader2,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
   type DashboardNavItem,
 } from "@/components/dashboard/DashboardShell";
 import { BossLoansPanel } from "@/components/dashboard/BossLoansPanel";
+import { DisbursementReportPanel } from "@/components/dashboard/DisbursementReportPanel";
 import { StaffAccessTools } from "@/components/dashboard/StaffAccessTools";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -40,6 +42,7 @@ import {
 const NAV_ITEMS: readonly DashboardNavItem[] = [
   { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
   { id: "loans", label: "Loan Applications", icon: FileCheck2 },
+  { id: "report", label: "End-of-Day Report", icon: FileSpreadsheet },
   { id: "staff", label: "Staff & Access", icon: Users },
   { id: "audit", label: "Auth Audit Logs", icon: Activity },
 ];
@@ -269,6 +272,10 @@ export function BossDashboard() {
       )}
 
       {activeTab === "loans" && <BossLoansPanel branches={branches} />}
+
+      {activeTab === "report" && (
+        <DisbursementReportPanel branches={branches} showBranchFilter />
+      )}
 
       {activeTab === "staff" && (
         <div className="space-y-6">

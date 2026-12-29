@@ -6,27 +6,34 @@ import {
   AlertCircle,
   ArrowLeft,
   Banknote,
+  BellRing,
   Building2,
+  CheckCircle2,
   ClipboardList,
   Eye,
   FilePlus2,
+  FileSpreadsheet,
   FileText,
   LayoutDashboard,
   Loader2,
+  Printer,
   Receipt,
   RefreshCw,
   ShieldCheck,
   Wallet,
+  X,
 } from "lucide-react";
 import {
   DashboardShell,
   type DashboardNavItem,
 } from "@/components/dashboard/DashboardShell";
+import { DisbursementReportPanel } from "@/components/dashboard/DisbursementReportPanel";
 import { ModulePlaceholderCard } from "@/components/dashboard/ModulePlaceholderCard";
 import { LoanApplicationDocumentPreview } from "@/components/loan/LoanApplicationDocumentPreview";
 import { useAuth } from "@/context/AuthContext";
 import { useLoanRealtime } from "@/hooks/useLoanRealtime";
 import {
+  disburseLoanApplication,
   fetchLoanApplicationById,
   fetchLoanApplications,
 } from "@/services/loanService";
@@ -37,12 +44,6 @@ import type {
   LoanApplicationSummary,
 } from "@/types/loanApplication";
 
-const NAV_ITEMS: readonly DashboardNavItem[] = [
-  { id: "overview", label: "Desk Overview", icon: LayoutDashboard },
-  { id: "applications", label: "Submitted Forms", icon: FileText },
-  { id: "session", label: "Session & Branch", icon: ShieldCheck },
-];
-
 const STATUS_BADGES: Record<
   LoanApplicationStatus,
   { label: string; className: string }
@@ -52,8 +53,12 @@ const STATUS_BADGES: Record<
     className: "border-amber-200 bg-amber-50 text-amber-800",
   },
   approved: {
-    label: "Approved",
+    label: "Approved — Ready to Disburse",
     className: "border-emerald-600/25 bg-emerald-50 text-emerald-700",
+  },
+  disbursed: {
+    label: "Disbursed",
+    className: "border-navy-600/25 bg-navy-50 text-navy-800",
   },
   rejected: {
     label: "Rejected",
@@ -65,6 +70,14 @@ function formatUgx(amount: number): string {
   return `${amount.toLocaleString("en-US")} UGX`;
 }
 
+interface CashierNotification {
+  id: string;
+  referenceCode: string;
+  clientName: string;
+  status: LoanApplicationStatus;
+  amount: number;
+}
+
 export function CashierDashboard() {
   const { session } = useAuth();
   const [activeTab, setActiveTab] = useState("overview");
@@ -74,7 +87,10 @@ export function CashierDashboard() {
   );
   const [loadingList, setLoadingList] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
+  const [disbursingId, setDisbursingId] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
+  const [notifications, setNotifications] = useState<CashierNotification[]>([]);
   const [previewRecord, setPreviewRecord] =
     useState<LoanApplicationRecord | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
@@ -83,7 +99,7 @@ export function CashierDashboard() {
     setLoadingList(true);
     setListError(null);
     try {
-      const rows = await fetchLoanApplications({ limit: 100 });
+      const rows = await fetchLoanApplications({ limit: 150 });
       setApplications(rows);
     } catch (error) {
       setListError(
@@ -97,14 +113,21 @@ export function CashierDashboard() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === "applications") {
-      void loadApplications();
-    }
-  }, [activeTab, loadApplications]);
+    void loadApplications();
+  }, [loadApplications]);
 
-  // Real-time WebSocket updates so approval/rejection reflects immediately
+  // Real-time WebSocket updates: instant notification when Boss approves or rejects!
   const { isConnected: isRealtimeConnected } = useLoanRealtime((event) => {
     const incoming = event.application;
+
+    if (event.type === "loan:deleted") {
+      setApplications((prev) =>
+        prev.filter((item) => item.id !== incoming.id)
+      );
+      setPreviewRecord((prev) => (prev?.id === incoming.id ? null : prev));
+      return;
+    }
+
     setApplications((prev) => {
       const exists = prev.some((item) => item.id === incoming.id);
       if (exists) {
@@ -112,6 +135,7 @@ export function CashierDashboard() {
       }
       return [incoming, ...prev];
     });
+
     setPreviewRecord((prev) =>
       prev && prev.id === incoming.id
         ? {
@@ -119,10 +143,41 @@ export function CashierDashboard() {
             status: incoming.status,
             approvedAt: incoming.approvedAt,
             rejectedAt: incoming.rejectedAt,
+            disbursedAmount: incoming.disbursedAmount,
+            disbursedAt: incoming.disbursedAt,
           }
         : prev
     );
+
+    if (event.type === "loan:reviewed") {
+      setNotifications((prev) => [
+        {
+          id: `${incoming.id}-${event.timestamp}`,
+          referenceCode: incoming.referenceCode,
+          clientName: incoming.clientName,
+          status: incoming.status,
+          amount: incoming.principalAmount,
+        },
+        ...prev.filter((n) => n.referenceCode !== incoming.referenceCode),
+      ]);
+    }
   });
+
+  const approvedReadyCount = applications.filter(
+    (a) => a.status === "approved"
+  ).length;
+
+  const navItems: readonly DashboardNavItem[] = [
+    { id: "overview", label: "Desk Overview", icon: LayoutDashboard },
+    {
+      id: "applications",
+      label: "Submitted Forms",
+      icon: FileText,
+      badge: approvedReadyCount,
+    },
+    { id: "report", label: "End-of-Day Report", icon: FileSpreadsheet },
+    { id: "session", label: "Session & Branch", icon: ShieldCheck },
+  ];
 
   const handleOpenPreview = async (id: string) => {
     setLoadingPreviewId(id);
@@ -141,19 +196,114 @@ export function CashierDashboard() {
     }
   };
 
+  const handleDisburse = async (app: LoanApplicationSummary) => {
+    if (disbursingId) return;
+    setDisbursingId(app.id);
+    setListError(null);
+    setActionSuccess(null);
+    try {
+      const updated = await disburseLoanApplication(
+        app.id,
+        app.principalAmount
+      );
+      setApplications((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setPreviewRecord((prev) =>
+        prev && prev.id === updated.id ? updated : prev
+      );
+      setNotifications((prev) =>
+        prev.filter((n) => n.referenceCode !== app.referenceCode)
+      );
+      setActionSuccess(
+        `Disbursed ${formatUgx(updated.disbursedAmount)} to ${updated.clientName} (${updated.referenceCode}). Boss demand updated.`
+      );
+    } catch (error) {
+      setListError(
+        error instanceof AuthServiceError
+          ? error.message
+          : "Unable to record loan disbursement."
+      );
+    } finally {
+      setDisbursingId(null);
+    }
+  };
+
   return (
     <DashboardShell
       workspaceLabel="Cashier Desk"
       accentBadge="Counter Operations"
       heading="Cashier Dashboard"
-      subtitle="Branch counter workspace ready for client loan applications, repayment collections, and daily till reconciliation."
-      navItems={NAV_ITEMS}
+      subtitle="Submit client loan forms, receive instant Boss approvals, disburse funds, and export end-of-day reports."
+      navItems={navItems}
       activeTab={activeTab}
       onTabChange={(tab) => {
         setPreviewRecord(null);
         setActiveTab(tab);
       }}
     >
+      {/* Live Boss Approval / Rejection Notification Banner */}
+      {notifications.length > 0 && (
+        <div className="mb-5 space-y-2 print:hidden" role="status" aria-live="polite">
+          {notifications.map((note) => {
+            const approved = note.status === "approved";
+            return (
+              <div
+                key={note.id}
+                className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between ${
+                  approved
+                    ? "border-emerald-600/30 bg-emerald-50 text-emerald-950"
+                    : "border-red-200 bg-red-50 text-red-900"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <BellRing
+                    className={`mt-0.5 h-5 w-5 shrink-0 ${
+                      approved ? "text-emerald-600" : "text-red-600"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold">
+                      {approved
+                        ? `Approved by Boss: ${note.clientName} (${note.referenceCode})`
+                        : `Rejected by Boss: ${note.clientName} (${note.referenceCode})`}
+                    </p>
+                    <p className="text-xs opacity-90">
+                      {approved
+                        ? `${formatUgx(note.amount)} is ready for disbursement.`
+                        : "Open Submitted Forms to review remarks."}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("applications")}
+                    className="inline-flex h-9 items-center rounded-lg bg-navy-900 px-3.5 text-xs font-semibold text-white hover:bg-navy-800"
+                  >
+                    {approved ? "Go to Disburse" : "View Forms"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss notification"
+                    onClick={() =>
+                      setNotifications((prev) =>
+                        prev.filter((n) => n.id !== note.id)
+                      )
+                    }
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/80 text-navy-900 hover:bg-white"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {activeTab === "overview" && (
         <div className="space-y-6">
           <div className="flex flex-col gap-4 rounded-2xl border border-border-subtle bg-white p-5 shadow-[0_2px_10px_rgba(16,42,67,0.03)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -185,6 +335,11 @@ export function CashierDashboard() {
               >
                 <FileText className="h-4 w-4 text-navy-700" aria-hidden="true" />
                 <span>Submitted Forms</span>
+                {approvedReadyCount > 0 && (
+                  <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                    {approvedReadyCount}
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -232,7 +387,7 @@ export function CashierDashboard() {
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   <span>Back to Submitted Forms</span>
                 </button>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-xs font-semibold text-navy-900">
                     {previewRecord.referenceCode}
                   </span>
@@ -243,11 +398,33 @@ export function CashierDashboard() {
                   >
                     {STATUS_BADGES[previewRecord.status].label}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-strong bg-white px-3 text-xs font-semibold text-navy-900 hover:bg-navy-50"
+                  >
+                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Download Form (PDF)</span>
+                  </button>
+                  {previewRecord.status === "approved" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDisburse(previewRecord)}
+                      disabled={disbursingId === previewRecord.id}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        Disburse {formatUgx(previewRecord.principalAmount)}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-border-subtle bg-white shadow-xs print:border-0 print:shadow-none">
                 <LoanApplicationDocumentPreview
+                  hideToolbar
                   branch={{
                     id: previewRecord.branchId,
                     name: previewRecord.branchName,
@@ -271,8 +448,8 @@ export function CashierDashboard() {
                   </h2>
                   <p className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
                     <span>
-                      Applications submitted from your counter account, awaiting
-                      or reviewed by the Boss.
+                      Track approvals in real time and disburse Boss-approved
+                      loans.
                     </span>
                     {isRealtimeConnected && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
@@ -306,6 +483,19 @@ export function CashierDashboard() {
                 </div>
               </div>
 
+              {actionSuccess && (
+                <div
+                  role="status"
+                  className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-600/25 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900"
+                >
+                  <CheckCircle2
+                    className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                    aria-hidden="true"
+                  />
+                  <span>{actionSuccess}</span>
+                </div>
+              )}
+
               {listError && (
                 <div
                   role="alert"
@@ -336,7 +526,7 @@ export function CashierDashboard() {
                   </div>
                 ) : (
                   <>
-                    {/* Mobile & Touchpad Card View (< md) */}
+                    {/* Mobile & Touchpad Card View */}
                     <div className="space-y-3 md:hidden">
                       {applications.map((app) => {
                         const badge = STATUS_BADGES[app.status];
@@ -354,7 +544,10 @@ export function CashierDashboard() {
                                   <span className="font-mono font-medium text-navy-700">
                                     {app.referenceCode}
                                   </span>{" "}
-                                  · {app.clientContacts}
+                                  ·{" "}
+                                  {app.clientType === "old"
+                                    ? "Old Client"
+                                    : "New Client"}
                                 </p>
                               </div>
                               <span
@@ -364,46 +557,54 @@ export function CashierDashboard() {
                               </span>
                             </div>
 
-                            <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2.5 text-xs">
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-xs">
                               <span className="font-semibold tabular-nums text-navy-900">
-                                {formatUgx(app.totalRepayable)}
+                                {formatUgx(app.principalAmount)}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => void handleOpenPreview(app.id)}
-                                disabled={loadingPreviewId === app.id}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-strong bg-white px-3 text-xs font-semibold text-navy-900 transition-colors hover:bg-navy-50 disabled:opacity-50"
-                              >
-                                {loadingPreviewId === app.id ? (
-                                  <Loader2
-                                    className="h-3.5 w-3.5 animate-spin"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleOpenPreview(app.id)}
+                                  disabled={loadingPreviewId === app.id}
+                                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-strong bg-white px-3 text-xs font-semibold text-navy-900 hover:bg-navy-50"
+                                >
                                   <Eye
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                   />
+                                  <span>Preview</span>
+                                </button>
+                                {app.status === "approved" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDisburse(app)}
+                                    disabled={disbursingId === app.id}
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                  >
+                                    <Banknote
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Disburse</span>
+                                  </button>
                                 )}
-                                <span>Preview</span>
-                              </button>
+                              </div>
                             </div>
                           </div>
                         );
                       })}
                     </div>
 
-                    {/* Desktop Table View (>= md) */}
+                    {/* Desktop Table View */}
                     <div className="hidden overflow-x-auto md:block">
                       <table className="min-w-full divide-y divide-border-subtle text-left text-xs sm:text-sm">
                         <thead>
                           <tr className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text-muted">
-                            <th className="py-2.5 pr-4">Reference</th>
                             <th className="py-2.5 pr-4">Client</th>
-                            <th className="py-2.5 pr-4">Total Repayable</th>
+                            <th className="py-2.5 pr-4">Loan Amount</th>
                             <th className="py-2.5 pr-4">Status</th>
                             <th className="py-2.5 pr-4">Submitted</th>
-                            <th className="py-2.5 text-right">Action</th>
+                            <th className="py-2.5 text-right">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border-subtle/70">
@@ -411,19 +612,30 @@ export function CashierDashboard() {
                             const badge = STATUS_BADGES[app.status];
                             return (
                               <tr key={app.id} className="text-text-secondary">
-                                <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs font-semibold text-navy-900">
-                                  {app.referenceCode}
-                                </td>
                                 <td className="py-3 pr-4">
-                                  <p className="font-semibold text-navy-900">
-                                    {app.clientName}
-                                  </p>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="font-semibold text-navy-900">
+                                      {app.clientName}
+                                    </p>
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                        app.clientType === "old"
+                                          ? "bg-navy-100 text-navy-800"
+                                          : "bg-emerald-50 text-emerald-700"
+                                      }`}
+                                    >
+                                      {app.clientType === "old" ? "Old" : "New"}
+                                    </span>
+                                  </div>
                                   <p className="text-xs text-text-muted">
-                                    {app.clientContacts}
+                                    <span className="font-mono font-medium text-navy-700">
+                                      {app.referenceCode}
+                                    </span>{" "}
+                                    · {app.clientContacts}
                                   </p>
                                 </td>
                                 <td className="whitespace-nowrap py-3 pr-4 font-semibold tabular-nums text-navy-900">
-                                  {formatUgx(app.totalRepayable)}
+                                  {formatUgx(app.principalAmount)}
                                 </td>
                                 <td className="whitespace-nowrap py-3 pr-4">
                                   <span
@@ -436,25 +648,51 @@ export function CashierDashboard() {
                                   {new Date(app.createdAt).toLocaleDateString()}
                                 </td>
                                 <td className="whitespace-nowrap py-3 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleOpenPreview(app.id)}
-                                    disabled={loadingPreviewId === app.id}
-                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-white px-3 text-xs font-medium text-navy-900 transition-colors hover:bg-navy-50 disabled:opacity-50"
-                                  >
-                                    {loadingPreviewId === app.id ? (
-                                      <Loader2
-                                        className="h-3.5 w-3.5 animate-spin"
-                                        aria-hidden="true"
-                                      />
-                                    ) : (
-                                      <Eye
-                                        className="h-3.5 w-3.5"
-                                        aria-hidden="true"
-                                      />
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleOpenPreview(app.id)
+                                      }
+                                      disabled={loadingPreviewId === app.id}
+                                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-white px-3 text-xs font-medium text-navy-900 transition-colors hover:bg-navy-50 disabled:opacity-50"
+                                    >
+                                      {loadingPreviewId === app.id ? (
+                                        <Loader2
+                                          className="h-3.5 w-3.5 animate-spin"
+                                          aria-hidden="true"
+                                        />
+                                      ) : (
+                                        <Eye
+                                          className="h-3.5 w-3.5"
+                                          aria-hidden="true"
+                                        />
+                                      )}
+                                      <span>Preview</span>
+                                    </button>
+
+                                    {app.status === "approved" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleDisburse(app)}
+                                        disabled={disbursingId === app.id}
+                                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                                      >
+                                        {disbursingId === app.id ? (
+                                          <Loader2
+                                            className="h-3.5 w-3.5 animate-spin"
+                                            aria-hidden="true"
+                                          />
+                                        ) : (
+                                          <Banknote
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                          />
+                                        )}
+                                        <span>Disburse</span>
+                                      </button>
                                     )}
-                                    <span>Preview</span>
-                                  </button>
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -469,6 +707,8 @@ export function CashierDashboard() {
           )}
         </div>
       )}
+
+      {activeTab === "report" && <DisbursementReportPanel />}
 
       {activeTab === "session" && (
         <div className="rounded-2xl border border-border-subtle bg-white p-5 shadow-[0_2px_10px_rgba(16,42,67,0.03)] sm:p-6">

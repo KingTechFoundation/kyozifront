@@ -1,5 +1,8 @@
+export type ClientType = "new" | "old";
+
 export interface LoanApplicationPage1Data {
   // 1. Personal Data
+  clientType: ClientType;
   fullNames: string;
   contacts: string;
   chairpersonName: string;
@@ -132,7 +135,8 @@ export interface LoanApplicationPayload {
 export type LoanApplicationStatus =
   | "pending_approval"
   | "approved"
-  | "rejected";
+  | "rejected"
+  | "disbursed";
 
 export interface LoanApplicationSummary {
   id: string;
@@ -143,6 +147,7 @@ export interface LoanApplicationSummary {
   submittedById: string;
   submittedByName: string;
   status: LoanApplicationStatus;
+  clientType: ClientType;
   clientName: string;
   clientContacts: string;
   principalAmount: number;
@@ -153,6 +158,9 @@ export interface LoanApplicationSummary {
   repaymentDate: string | null;
   approvedAt: string | null;
   rejectedAt: string | null;
+  disbursedAmount: number;
+  disbursedByName: string | null;
+  disbursedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

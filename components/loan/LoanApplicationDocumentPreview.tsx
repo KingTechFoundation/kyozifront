@@ -145,7 +145,7 @@ export function LoanApplicationDocumentPreview({
                 className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-border-strong bg-white px-4 text-sm font-semibold text-navy-900 transition-colors hover:bg-navy-50"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />
-                <span>Print / PDF</span>
+                <span>Download Form (PDF)</span>
               </button>
 
               {onSubmit && !submittedRecord && (
@@ -257,11 +257,19 @@ export function LoanApplicationDocumentPreview({
             <table className="mt-2.5 w-full border-collapse border border-navy-900/50 text-xs sm:text-sm">
               <tbody>
                 <tr>
-                  <td colSpan={3} className="border border-navy-900/40 px-3 py-2">
+                  <td colSpan={2} className="border border-navy-900/40 px-3 py-2">
                     <span className="font-semibold text-navy-900">
                       Full Names:{" "}
                     </span>
                     <span>{page1.fullNames}</span>
+                  </td>
+                  <td className="border border-navy-900/40 px-3 py-2">
+                    <span className="font-semibold text-navy-900">
+                      Client Type:{" "}
+                    </span>
+                    <span className="uppercase">
+                      {page1.clientType === "old" ? "Old Client" : "New Client"}
+                    </span>
                   </td>
                 </tr>
                 <tr>

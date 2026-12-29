@@ -8,11 +8,13 @@ import type { LoanApplicationSummary } from "@/types/loanApplication";
 export type LoanRealtimeEventType =
   | "loan:submitted"
   | "loan:updated"
-  | "loan:reviewed";
+  | "loan:reviewed"
+  | "loan:disbursed"
+  | "loan:deleted";
 
 export interface LoanRealtimeEvent {
   type: LoanRealtimeEventType;
-  application: LoanApplicationSummary;
+  application: LoanApplicationSummary & { id: string };
   timestamp: string;
 }
 
@@ -89,7 +91,9 @@ export function useLoanRealtime(onEvent: (event: LoanRealtimeEvent) => void) {
           if (
             (parsed.type === "loan:submitted" ||
               parsed.type === "loan:updated" ||
-              parsed.type === "loan:reviewed") &&
+              parsed.type === "loan:reviewed" ||
+              parsed.type === "loan:disbursed" ||
+              parsed.type === "loan:deleted") &&
             parsed.application
           ) {
             onEventRef.current({

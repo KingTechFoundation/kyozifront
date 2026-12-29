@@ -12,13 +12,16 @@ import {
   FileCheck2,
   FileText,
   Loader2,
+  Printer,
   RefreshCw,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { LoanApplicationDocumentPreview } from "@/components/loan/LoanApplicationDocumentPreview";
 import { LoanApplicationForm } from "@/components/loan/LoanApplicationForm";
 import { useLoanRealtime } from "@/hooks/useLoanRealtime";
 import {
+  deleteLoanApplication,
   fetchLoanApplicationById,
   fetchLoanApplications,
   reviewLoanApplication,
@@ -32,7 +35,6 @@ import type {
 
 interface BossLoansPanelProps {
   branches: readonly Branch[];
-  /** When true, defaults to showing pending_approval forms first (Overview mode). */
   overviewMode?: boolean;
   onOpenAllApplications?: () => void;
 }
@@ -46,8 +48,12 @@ const STATUS_BADGES: Record<
     className: "border-amber-200 bg-amber-50 text-amber-800",
   },
   approved: {
-    label: "Approved",
+    label: "Approved (Ready)",
     className: "border-emerald-600/25 bg-emerald-50 text-emerald-700",
+  },
+  disbursed: {
+    label: "Disbursed",
+    className: "border-navy-600/25 bg-navy-50 text-navy-800",
   },
   rejected: {
     label: "Rejected",
@@ -78,13 +84,14 @@ export function BossLoansPanel({
     useState<LoanApplicationRecord | null>(null);
   const [loadingAction, setLoadingAction] = useState<{
     id: string;
-    type: "preview" | "edit" | "approve" | "reject";
+    type: "preview" | "edit" | "approve" | "reject" | "delete";
   } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
   const [reviewNote, setReviewNote] = useState("");
   const [reviewActionBusy, setReviewActionBusy] = useState<
-    "approve" | "reject" | null
+    "approve" | "reject" | "delete" | null
   >(null);
   const [reviewMessage, setReviewMessage] = useState<{
     type: "success" | "error";
@@ -112,9 +119,17 @@ export function BossLoansPanel({
     void loadApplications();
   }, [loadApplications]);
 
-  // Real-time WebSocket updates: new submissions & status changes reflect instantly
+  // Real-time WebSocket updates: submissions, approvals, disbursements (reduces demand!), & deletions
   const { isConnected: isRealtimeConnected } = useLoanRealtime((event) => {
     const incoming = event.application;
+    if (event.type === "loan:deleted") {
+      setAllApplications((prev) =>
+        prev.filter((item) => item.id !== incoming.id)
+      );
+      setSelectedRecord((prev) => (prev?.id === incoming.id ? null : prev));
+      return;
+    }
+
     setAllApplications((prev) => {
       const exists = prev.some((item) => item.id === incoming.id);
       if (exists) {
@@ -124,20 +139,23 @@ export function BossLoansPanel({
     });
   });
 
-  // Compute live KPI metrics across all submitted applications
-  const totalDemand = allApplications.reduce(
-    (sum, item) => sum + (item.principalAmount || 0),
-    0
-  );
+  // Total Demand = remaining un-disbursed principal needed (pending + approved).
+  // When Cashier disburses a loan, status becomes "disbursed" and Total Demand drops automatically.
+  const totalDemand = allApplications
+    .filter(
+      (item) =>
+        item.status === "pending_approval" || item.status === "approved"
+    )
+    .reduce((sum, item) => sum + (item.principalAmount || 0), 0);
+
   const totalForms = allApplications.length;
   const approvedForms = allApplications.filter(
-    (item) => item.status === "approved"
+    (item) => item.status === "approved" || item.status === "disbursed"
   ).length;
   const pendingForms = allApplications.filter(
     (item) => item.status === "pending_approval"
   ).length;
 
-  // Apply client-side filters instantly for snappy UI
   const visibleApplications = allApplications.filter((app) => {
     if (statusFilter && app.status !== statusFilter) return false;
     if (branchFilter && app.branchId !== branchFilter) return false;
@@ -178,22 +196,13 @@ export function BossLoansPanel({
     try {
       const updated = await reviewLoanApplication(id, action, "");
       setAllApplications((prev) =>
-        prev.map((item) =>
-          item.id === updated.id
-            ? {
-                ...item,
-                status: updated.status,
-                approvedAt: updated.approvedAt,
-                rejectedAt: updated.rejectedAt,
-              }
-            : item
-        )
+        prev.map((item) => (item.id === updated.id ? updated : item))
       );
       setReviewMessage({
         type: "success",
         text:
           action === "approve"
-            ? `Application ${referenceCode} approved.`
+            ? `Application ${referenceCode} approved. Cashier has been notified.`
             : `Application ${referenceCode} rejected.`,
       });
     } catch (error) {
@@ -204,6 +213,33 @@ export function BossLoansPanel({
       );
     } finally {
       setLoadingAction(null);
+    }
+  };
+
+  const handleDelete = async (id: string, referenceCode: string) => {
+    setLoadingAction({ id, type: "delete" });
+    setReviewActionBusy("delete");
+    setListError(null);
+    try {
+      await deleteLoanApplication(id);
+      setAllApplications((prev) => prev.filter((item) => item.id !== id));
+      if (selectedRecord?.id === id) {
+        setSelectedRecord(null);
+      }
+      setConfirmDeleteId(null);
+      setReviewMessage({
+        type: "success",
+        text: `Application ${referenceCode} has been permanently deleted.`,
+      });
+    } catch (error) {
+      setListError(
+        error instanceof AuthServiceError
+          ? error.message
+          : "Unable to delete loan application."
+      );
+    } finally {
+      setLoadingAction(null);
+      setReviewActionBusy(null);
     }
   };
 
@@ -219,22 +255,13 @@ export function BossLoansPanel({
       );
       setSelectedRecord(updated);
       setAllApplications((prev) =>
-        prev.map((item) =>
-          item.id === updated.id
-            ? {
-                ...item,
-                status: updated.status,
-                approvedAt: updated.approvedAt,
-                rejectedAt: updated.rejectedAt,
-              }
-            : item
-        )
+        prev.map((item) => (item.id === updated.id ? updated : item))
       );
       setReviewMessage({
         type: "success",
         text:
           action === "approve"
-            ? `Application ${updated.referenceCode} has been approved.`
+            ? `Application ${updated.referenceCode} has been approved. Cashier notified instantly.`
             : `Application ${updated.referenceCode} has been marked as rejected.`,
       });
     } catch (error) {
@@ -260,7 +287,6 @@ export function BossLoansPanel({
     void loadApplications();
   };
 
-  // Editing mode: full 5-page wizard preloaded with this application
   if (selectedRecord && isEditing) {
     return (
       <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-page">
@@ -273,11 +299,11 @@ export function BossLoansPanel({
     );
   }
 
-  // Preview & Approval mode: continuous 5-page document + Boss controls
   if (selectedRecord) {
     const badge = STATUS_BADGES[selectedRecord.status];
     return (
       <div className="space-y-4">
+        {/* Boss Review, Download Form, Edit & Delete Control Bar */}
         <div className="rounded-2xl border border-border-subtle bg-white p-5 shadow-[0_2px_12px_rgba(16,42,67,0.04)] print:hidden">
           <div className="flex flex-col gap-4 border-b border-border-subtle pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-3">
@@ -286,11 +312,12 @@ export function BossLoansPanel({
                 onClick={() => {
                   setSelectedRecord(null);
                   setReviewMessage(null);
+                  setConfirmDeleteId(null);
                 }}
                 className="inline-flex h-10 items-center gap-2 rounded-lg border border-border-strong bg-white px-3.5 text-sm font-medium text-navy-900 transition-colors hover:bg-navy-50"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back to Dashboard</span>
+                <span>Back</span>
               </button>
 
               <div>
@@ -302,6 +329,17 @@ export function BossLoansPanel({
                     className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}
                   >
                     {badge.label}
+                  </span>
+                  <span
+                    className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      selectedRecord.clientType === "old"
+                        ? "bg-navy-100 text-navy-800"
+                        : "bg-emerald-50 text-emerald-700"
+                    }`}
+                  >
+                    {selectedRecord.clientType === "old"
+                      ? "Old Client"
+                      : "New Client"}
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-text-secondary">
@@ -317,15 +355,64 @@ export function BossLoansPanel({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsEditing(true)}
-              disabled={reviewActionBusy !== null}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-border-strong bg-white px-4 text-sm font-semibold text-navy-900 transition-colors hover:bg-navy-50 disabled:opacity-50"
-            >
-              <Edit3 className="h-4 w-4" aria-hidden="true" />
-              <span>Edit Form</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border-strong bg-white px-3.5 text-sm font-semibold text-navy-900 transition-colors hover:bg-navy-50"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                <span>Download Form (PDF)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                disabled={reviewActionBusy !== null}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border-strong bg-white px-3.5 text-sm font-semibold text-navy-900 transition-colors hover:bg-navy-50 disabled:opacity-50"
+              >
+                <Edit3 className="h-4 w-4" aria-hidden="true" />
+                <span>Edit Form</span>
+              </button>
+
+              {confirmDeleteId === selectedRecord.id ? (
+                <div className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1">
+                  <span className="text-xs font-semibold text-red-800">
+                    Delete?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleDelete(
+                        selectedRecord.id,
+                        selectedRecord.referenceCode
+                      )
+                    }
+                    disabled={reviewActionBusy === "delete"}
+                    className="rounded bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700"
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="rounded bg-white px-2 py-1 text-xs font-medium text-navy-900"
+                  >
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(selectedRecord.id)}
+                  disabled={reviewActionBusy !== null}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Delete</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-12 sm:items-end">
@@ -350,7 +437,10 @@ export function BossLoansPanel({
               <button
                 type="button"
                 onClick={() => void handleDetailReviewAction("reject")}
-                disabled={reviewActionBusy !== null}
+                disabled={
+                  reviewActionBusy !== null ||
+                  selectedRecord.status === "disbursed"
+                }
                 className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50 sm:flex-initial"
               >
                 {reviewActionBusy === "reject" ? (
@@ -364,7 +454,10 @@ export function BossLoansPanel({
               <button
                 type="button"
                 onClick={() => void handleDetailReviewAction("approve")}
-                disabled={reviewActionBusy !== null}
+                disabled={
+                  reviewActionBusy !== null ||
+                  selectedRecord.status === "disbursed"
+                }
                 className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:opacity-50 sm:flex-initial"
               >
                 {reviewActionBusy === "approve" ? (
@@ -375,6 +468,8 @@ export function BossLoansPanel({
                 <span>
                   {selectedRecord.status === "approved"
                     ? "Approved"
+                    : selectedRecord.status === "disbursed"
+                    ? "Already Disbursed"
                     : "Approve Loan"}
                 </span>
               </button>
@@ -390,24 +485,19 @@ export function BossLoansPanel({
                   : "border-red-200 bg-red-50 text-red-800"
               }`}
             >
-              {reviewMessage.type === "success" ? (
-                <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
-                  aria-hidden="true"
-                />
-              ) : (
-                <AlertCircle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
-                  aria-hidden="true"
-                />
-              )}
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                aria-hidden="true"
+              />
               <span>{reviewMessage.text}</span>
             </div>
           )}
         </div>
 
+        {/* Form-only printable document */}
         <div className="overflow-hidden rounded-2xl border border-border-subtle bg-white shadow-xs print:border-0 print:shadow-none">
           <LoanApplicationDocumentPreview
+            hideToolbar
             branch={{
               id: selectedRecord.branchId,
               name: selectedRecord.branchName,
@@ -445,7 +535,7 @@ export function BossLoansPanel({
             {formatUgx(totalDemand)}
           </p>
           <p className="mt-1 text-xs text-text-secondary">
-            Total principal loan needed
+            Remaining un-disbursed principal
           </p>
         </div>
 
@@ -485,7 +575,7 @@ export function BossLoansPanel({
             {approvedForms}
           </p>
           <p className="mt-1 text-xs text-text-secondary">
-            Approved for disbursement
+            Approved &amp; disbursed loans
           </p>
         </div>
 
@@ -510,7 +600,7 @@ export function BossLoansPanel({
         </div>
       </div>
 
-      {/* Applications Table with Inline Preview, Edit, Approve, Reject */}
+      {/* Applications List */}
       <div className="rounded-2xl border border-border-subtle bg-white p-5 shadow-[0_2px_10px_rgba(16,42,67,0.03)] sm:p-6">
         <div className="flex flex-col gap-3 border-b border-border-subtle pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
@@ -526,8 +616,7 @@ export function BossLoansPanel({
               </h2>
               <p className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
                 <span>
-                  Preview any 5-page form, edit details, or approve/reject
-                  directly.
+                  Preview, edit, approve, reject, or delete submitted forms.
                 </span>
                 {isRealtimeConnected && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
@@ -552,7 +641,8 @@ export function BossLoansPanel({
               <option value="pending_approval">
                 Pending ({pendingForms})
               </option>
-              <option value="approved">Approved ({approvedForms})</option>
+              <option value="approved">Approved (Ready)</option>
+              <option value="disbursed">Disbursed</option>
               <option value="rejected">Rejected</option>
             </select>
 
@@ -653,7 +743,7 @@ export function BossLoansPanel({
             </div>
           ) : (
             <>
-              {/* Mobile & Touchpad Card View (< md) */}
+              {/* Mobile & Touchpad Card View */}
               <div className="space-y-3 md:hidden">
                 {visibleApplications.map((app) => {
                   const badge = STATUS_BADGES[app.status];
@@ -665,9 +755,20 @@ export function BossLoansPanel({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate text-base font-semibold text-navy-900">
-                            {app.clientName}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-base font-semibold text-navy-900">
+                              {app.clientName}
+                            </p>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                app.clientType === "old"
+                                  ? "bg-navy-100 text-navy-800"
+                                  : "bg-emerald-50 text-emerald-700"
+                              }`}
+                            >
+                              {app.clientType === "old" ? "Old" : "New"}
+                            </span>
+                          </div>
                           <p className="mt-0.5 text-xs text-text-muted">
                             <span className="font-mono font-medium text-navy-700">
                               {app.referenceCode}
@@ -703,14 +804,7 @@ export function BossLoansPanel({
                           disabled={isBusy}
                           className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-white px-3 text-xs font-semibold text-navy-900 transition-colors hover:bg-navy-50 disabled:opacity-50"
                         >
-                          {isBusy && loadingAction?.type === "preview" ? (
-                            <Loader2
-                              className="h-3.5 w-3.5 animate-spin"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Preview</span>
                         </button>
 
@@ -722,14 +816,7 @@ export function BossLoansPanel({
                           disabled={isBusy}
                           className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-white px-3 text-xs font-semibold text-navy-900 transition-colors hover:bg-navy-50 disabled:opacity-50"
                         >
-                          {isBusy && loadingAction?.type === "edit" ? (
-                            <Loader2
-                              className="h-3.5 w-3.5 animate-spin"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Edit</span>
                         </button>
 
@@ -742,61 +829,54 @@ export function BossLoansPanel({
                               "approve"
                             )
                           }
-                          disabled={isBusy || app.status === "approved"}
+                          disabled={
+                            isBusy ||
+                            app.status === "approved" ||
+                            app.status === "disbursed"
+                          }
                           className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          {isBusy && loadingAction?.type === "approve" ? (
-                            <Loader2
-                              className="h-3.5 w-3.5 animate-spin"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <CheckCircle2
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          )}
+                          <CheckCircle2
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
                           <span>
-                            {app.status === "approved"
+                            {app.status === "approved" ||
+                            app.status === "disbursed"
                               ? "Approved"
                               : "Approve"}
                           </span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleRowReview(
-                              app.id,
-                              app.referenceCode,
-                              "reject"
-                            )
-                          }
-                          disabled={isBusy || app.status === "rejected"}
-                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {isBusy && loadingAction?.type === "reject" ? (
-                            <Loader2
-                              className="h-3.5 w-3.5 animate-spin"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <XCircle
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span>
-                            {app.status === "rejected" ? "Rejected" : "Reject"}
-                          </span>
-                        </button>
+                        {confirmDeleteId === app.id ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleDelete(app.id, app.referenceCode)
+                            }
+                            disabled={isBusy}
+                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
+                          >
+                            Confirm Delete
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(app.id)}
+                            disabled={isBusy}
+                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Delete</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
                 })}
               </div>
 
-              {/* Desktop Table View (>= md) */}
+              {/* Desktop Table View */}
               <div className="hidden overflow-x-auto md:block">
                 <table className="min-w-full divide-y divide-border-subtle text-left text-xs sm:text-sm">
                   <thead>
@@ -815,9 +895,22 @@ export function BossLoansPanel({
                       return (
                         <tr key={app.id} className="text-text-secondary">
                           <td className="py-3.5 pr-4">
-                            <p className="text-sm font-semibold text-navy-900">
-                              {app.clientName}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-semibold text-navy-900">
+                                {app.clientName}
+                              </p>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  app.clientType === "old"
+                                    ? "bg-navy-100 text-navy-800"
+                                    : "bg-emerald-50 text-emerald-700"
+                                }`}
+                              >
+                                {app.clientType === "old"
+                                  ? "Old Client"
+                                  : "New Client"}
+                              </span>
+                            </div>
                             <p className="mt-0.5 text-xs text-text-muted">
                               <span className="font-mono font-medium text-navy-700">
                                 {app.referenceCode}
@@ -903,22 +996,20 @@ export function BossLoansPanel({
                                     "approve"
                                   )
                                 }
-                                disabled={isBusy || app.status === "approved"}
+                                disabled={
+                                  isBusy ||
+                                  app.status === "approved" ||
+                                  app.status === "disbursed"
+                                }
                                 className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                               >
-                                {isBusy && loadingAction?.type === "approve" ? (
-                                  <Loader2
-                                    className="h-3.5 w-3.5 animate-spin"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <CheckCircle2
-                                    className="h-3.5 w-3.5"
-                                    aria-hidden="true"
-                                  />
-                                )}
+                                <CheckCircle2
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
                                 <span>
-                                  {app.status === "approved"
+                                  {app.status === "approved" ||
+                                  app.status === "disbursed"
                                     ? "Approved"
                                     : "Approve"}
                                 </span>
@@ -933,26 +1024,57 @@ export function BossLoansPanel({
                                     "reject"
                                   )
                                 }
-                                disabled={isBusy || app.status === "rejected"}
+                                disabled={
+                                  isBusy ||
+                                  app.status === "rejected" ||
+                                  app.status === "disbursed"
+                                }
                                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                               >
-                                {isBusy && loadingAction?.type === "reject" ? (
-                                  <Loader2
-                                    className="h-3.5 w-3.5 animate-spin"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <XCircle
+                                <XCircle
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>Reject</span>
+                              </button>
+
+                              {confirmDeleteId === app.id ? (
+                                <span className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleDelete(
+                                        app.id,
+                                        app.referenceCode
+                                      )
+                                    }
+                                    className="text-[11px] font-bold text-red-700 hover:underline"
+                                  >
+                                    Confirm
+                                  </button>
+                                  <span className="text-red-300">|</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="text-[11px] font-medium text-navy-900 hover:underline"
+                                  >
+                                    Cancel
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(app.id)}
+                                  disabled={isBusy}
+                                  aria-label={`Delete ${app.referenceCode}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
+                                >
+                                  <Trash2
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                   />
-                                )}
-                                <span>
-                                  {app.status === "rejected"
-                                    ? "Rejected"
-                                    : "Reject"}
-                                </span>
-                              </button>
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

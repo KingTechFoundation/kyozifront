@@ -50,6 +50,7 @@ import {
 function createInitialPage1State(): LoanApplicationPage1Data {
   const effectiveDate = getLocalTodayIsoDate();
   return {
+    clientType: "new",
     fullNames: "",
     contacts: "",
     chairpersonName: "",
@@ -663,6 +664,51 @@ export function LoanApplicationForm({
               </div>
 
               <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                {/* New vs Old Client Classification */}
+                <div className="sm:col-span-2">
+                  <span className="block text-sm font-medium text-navy-900">
+                    Client Status <span className="text-red-600">*</span>
+                  </span>
+                  <div className="mt-2 grid grid-cols-2 gap-3">
+                    {(
+                      [
+                        {
+                          value: "new",
+                          title: "New Client",
+                          desc: "First-time borrower at Kyozzi",
+                        },
+                        {
+                          value: "old",
+                          title: "Old Client",
+                          desc: "Returning / repeat borrower",
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (formData.clientType ?? "new") === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => updateField("clientType", opt.value)}
+                          aria-pressed={active}
+                          className={`flex flex-col rounded-xl border p-3.5 text-left transition-colors ${
+                            active
+                              ? "border-emerald-600 bg-emerald-50/80 ring-1 ring-emerald-600/25"
+                              : "border-border-subtle bg-surface-page/70 hover:border-border-strong"
+                          }`}
+                        >
+                          <span className="text-sm font-semibold text-navy-900">
+                            {opt.title}
+                          </span>
+                          <span className="mt-0.5 text-xs text-text-secondary">
+                            {opt.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="sm:col-span-2">
                   <label
                     htmlFor="field-fullNames"
