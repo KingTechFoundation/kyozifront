@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-navy-950: #0a1b2c;
+  --color-navy-900: #102a43;
+  --color-navy-800: #1a3a58;
+  --color-navy-700: #244b6e;
+  --color-navy-600: #335c81;
+  --color-navy-100: #e6eef5;
+  --color-navy-50: #f2f6fa;
+
+  --color-emerald-700: #116a48;
+  --color-emerald-600: #16865b;
+  --color-emerald-500: #1c9e6c;
+  --color-emerald-100: #dcf2e9;
+  --color-emerald-50: #f1f9f5;
+
+  --color-surface-page: #f7f9fc;
+  --color-surface-card: #ffffff;
+  --color-border-subtle: #dfe6ee;
+  --color-border-strong: #c2cedb;
+
+  --color-text-primary: #102a43;
+  --color-text-secondary: #486581;
+  --color-text-muted: #627d98;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-surface-page);
+    color: var(--color-text-primary);
+  }
+
+  body {
+    background-color: var(--color-surface-page);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  /* Consistent, accessible keyboard focus ring across all interactive elements */
+  :focus-visible {
+    outline: 2px solid var(--color-emerald-600);
+    outline-offset: 2px;
+  }
+
+  /* Remove number input spinners if ever rendered */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+/* Subtle dot grid backdrop for hero preview area */
+.portal-grid-bg {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    rgba(16, 42, 67, 0.08) 1px,
+    transparent 0
+  );
+  background-size: 20px 20px;
+}
+
+/* Respect user reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Clean A4 page sizing for printed / PDF loan applications */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background-color: #ffffff !important;
+  }
+}
