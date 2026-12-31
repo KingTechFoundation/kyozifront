@@ -217,7 +217,7 @@ export function DashboardShell({
         {/* Clean Top Workspace Bar */}
         <div className="border-b border-border-subtle bg-white/80 px-4 py-4 backdrop-blur-md sm:px-6 lg:px-8 print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
@@ -251,6 +251,15 @@ export function DashboardShell({
                 </p>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-border-strong bg-white px-3 text-xs font-semibold text-navy-900 transition-colors hover:bg-navy-50 sm:px-4 sm:text-sm"
+            >
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Log out</span>
+            </button>
           </div>
 
           {session.isDevMock && (

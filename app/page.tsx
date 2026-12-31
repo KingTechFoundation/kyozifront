@@ -9,17 +9,19 @@ function AuthEntryFallback() {
       className="scroll-mt-20"
       aria-label="Loading workspace sign-in"
     >
-      <div className="grid gap-7 lg:grid-cols-12 lg:gap-10">
-        <div className="space-y-4 rounded-3xl border border-white/80 bg-white/70 p-6 backdrop-blur-xl lg:col-span-6">
+      <div className="mx-auto flex max-w-3xl flex-col gap-6">
+        <div className="space-y-4 rounded-3xl border border-white/80 bg-white/70 p-6 backdrop-blur-xl">
           <div className="h-4 w-28 rounded bg-navy-100" />
           <div className="h-7 w-48 rounded bg-navy-100" />
-          <div className="h-20 w-full rounded-2xl border border-border-subtle bg-white/80" />
-          <div className="h-20 w-full rounded-2xl border border-border-subtle bg-white/80" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="h-20 w-full rounded-2xl border border-border-subtle bg-white/80" />
+            <div className="h-20 w-full rounded-2xl border border-border-subtle bg-white/80" />
+          </div>
         </div>
-        <div className="rounded-3xl border border-white/80 bg-white/80 p-6 backdrop-blur-xl lg:col-span-6">
+        <div className="rounded-3xl border border-white/80 bg-white/80 p-6 backdrop-blur-xl">
           <div className="h-4 w-28 rounded bg-navy-100" />
           <div className="mt-2 h-7 w-40 rounded bg-navy-100" />
-          <div className="mt-6 h-[300px] w-full rounded-2xl bg-surface-page/70" />
+          <div className="mt-6 h-[220px] w-full rounded-2xl bg-surface-page/70" />
         </div>
       </div>
     </section>

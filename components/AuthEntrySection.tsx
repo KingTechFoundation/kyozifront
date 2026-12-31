@@ -102,9 +102,9 @@ export function AuthEntrySection() {
       aria-labelledby="workspace-access-heading"
       className="scroll-mt-20"
     >
-      <div className="grid items-start gap-7 lg:grid-cols-12 lg:gap-10">
-        {/* Step 1: Branch Selection */}
-        <div className="rounded-3xl border border-white/80 bg-white/70 p-5 shadow-[0_12px_40px_rgba(16,42,67,0.06)] backdrop-blur-xl sm:p-7 lg:col-span-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 sm:gap-7">
+        {/* Step 1: Branch Selection sits above PIN entry on every screen size */}
+        <div className="rounded-3xl border border-white/80 bg-white/70 p-4 shadow-[0_12px_40px_rgba(16,42,67,0.06)] backdrop-blur-xl sm:p-7">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-700">
             Step 1 · Designated Branch
           </p>
@@ -122,7 +122,7 @@ export function AuthEntrySection() {
           <div
             role="radiogroup"
             aria-label="Company branch selection"
-            className="mt-5 space-y-3.5"
+            className="mt-5 grid gap-3.5 sm:grid-cols-2"
           >
             {branches.map((branch, index) => {
               const isSelected = selectedBranch?.id === branch.id;
@@ -156,7 +156,7 @@ export function AuthEntrySection() {
         </div>
 
         {/* Step 2: Employee PIN Login */}
-        <div className="lg:col-span-6">
+        <div className="w-full">
           <LoginCard
             selectedBranch={selectedBranch}
             onRequestBranchFocus={handleRequestBranchFocus}

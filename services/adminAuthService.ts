@@ -5,6 +5,7 @@ import {
   type AuthErrorCode,
   type CreatedEmployeeSummary,
   type CreateEmployeeRequest,
+  type StaffEmployeeRecord,
 } from "@/types/auth";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(
@@ -45,6 +46,25 @@ function wrapNetworkError(error: unknown): never {
     "Unable to reach the backend service. Ensure the Express API is running on port 4000.",
     "NETWORK_ERROR"
   );
+}
+
+/**
+ * Boss or Supervisor: Lists staff with their full account UUID and lock state.
+ */
+export async function fetchStaffEmployees(): Promise<StaffEmployeeRecord[]> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/auth/employees`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "include",
+    });
+    const data = await parseAdminResponse<{ employees: StaffEmployeeRecord[] }>(
+      response
+    );
+    return data.employees ?? [];
+  } catch (error) {
+    wrapNetworkError(error);
+  }
 }
 
 /**

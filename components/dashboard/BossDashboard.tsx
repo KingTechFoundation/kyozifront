@@ -438,9 +438,8 @@ export function BossDashboard() {
                       {createdEmployee.employeeCode}) —{" "}
                       {ROLE_LABELS[createdEmployee.role]}
                     </p>
-                    <p className="mt-0.5 text-xs text-emerald-800">
-                      Employee UUID:{" "}
-                      <code className="font-mono">{createdEmployee.id}</code>
+                    <p className="mt-1 break-all font-mono text-xs text-emerald-800">
+                      Employee UUID: {createdEmployee.id}
                     </p>
                   </div>
                 </div>
@@ -576,10 +575,8 @@ export function BossDashboard() {
                       <td className="whitespace-nowrap py-2.5 pr-4 font-mono text-[11px]">
                         {log.ipAddress ?? "—"}
                       </td>
-                      <td className="whitespace-nowrap py-2.5 font-mono text-[11px]">
-                        {log.employeeId
-                          ? `${log.employeeId.slice(0, 8)}…`
-                          : "—"}
+                      <td className="min-w-[18rem] py-2.5 font-mono text-[11px] break-all">
+                        {log.employeeId ?? "—"}
                       </td>
                     </tr>
                   ))}

@@ -73,6 +73,19 @@ export interface CreatedEmployeeSummary {
   createdAt: string;
 }
 
+export interface StaffEmployeeRecord {
+  id: string;
+  employeeCode: string;
+  displayName: string;
+  role: EmployeeRole;
+  isActive: boolean;
+  isLocked: boolean;
+  lockedUntil: string | null;
+  failedAttempts: number;
+  lastLoginAt: string | null;
+  authorisedBranchIds: string[];
+}
+
 export interface CreateEmployeeRequest {
   employeeCode: string;
   fullName: string;

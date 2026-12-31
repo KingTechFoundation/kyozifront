@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRight, LayoutDashboard, Lock } from "lucide-react";
+import { ArrowRight, LayoutDashboard, Lock, LogOut } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { useAuth } from "@/context/AuthContext";
 import { getDashboardPathForRole } from "@/types/auth";
@@ -10,11 +10,16 @@ import { getDashboardPathForRole } from "@/types/auth";
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { session, isAuthenticated } = useAuth();
+  const { session, isAuthenticated, signOut } = useAuth();
 
   const dashboardHref = session
     ? getDashboardPathForRole(session.employee.role)
     : "/dashboard";
+
+  const handleSignOut = async () => {
+    await signOut();
+    router.replace("/");
+  };
 
   const handleGetStarted = () => {
     if (pathname === "/") {
@@ -60,13 +65,23 @@ export function Navbar() {
           </div>
 
           {isAuthenticated ? (
-            <Link
-              href={dashboardHref}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-navy-900 px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-navy-800 sm:text-sm"
-            >
-              <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-              <span>Workspace</span>
-            </Link>
+            <>
+              <Link
+                href={dashboardHref}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-navy-900 px-3 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-navy-800 sm:gap-2 sm:px-4 sm:text-sm"
+              >
+                <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden min-[380px]:inline">Workspace</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-strong bg-white px-3 text-xs font-semibold text-navy-900 shadow-xs transition-colors hover:bg-navy-50 sm:px-4 sm:text-sm"
+              >
+                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Log out</span>
+              </button>
+            </>
           ) : (
             <button
               type="button"

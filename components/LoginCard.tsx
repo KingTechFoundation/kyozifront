@@ -63,15 +63,14 @@ function formatUniqueAuthError(error: unknown): FormattedAuthError {
       };
     case "ACCOUNT_LOCKED":
       return {
-        title: "Account Temporarily Locked",
+        title: "Account Locked",
         detail: error.message,
         code: error.code,
       };
     case "ACCOUNT_INACTIVE":
       return {
         title: "Account Deactivated",
-        detail:
-          "Your staff account is currently inactive. Please contact the Boss or System Administrator.",
+        detail: error.message,
         code: error.code,
       };
     case "RATE_LIMITED":
@@ -99,7 +98,11 @@ function formatUniqueAuthError(error: unknown): FormattedAuthError {
 }
 
 function ErrorIcon({ code }: { code: AuthErrorCode }) {
-  if (code === "ACCOUNT_LOCKED" || code === "BRANCH_UNAUTHORIZED") {
+  if (
+    code === "ACCOUNT_LOCKED" ||
+    code === "ACCOUNT_INACTIVE" ||
+    code === "BRANCH_UNAUTHORIZED"
+  ) {
     return (
       <ShieldAlert
         className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
@@ -331,15 +334,16 @@ export function LoginCard({
             className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 ${
               submitError.code === "RATE_LIMITED"
                 ? "border-amber-200 bg-amber-50/95 text-amber-950"
-                : "border-red-200 bg-red-50/95 text-red-900"
+                : submitError.code === "ACCOUNT_LOCKED" ||
+                    submitError.code === "ACCOUNT_INACTIVE"
+                  ? "border-red-300 bg-red-50 text-red-950 shadow-xs"
+                  : "border-red-200 bg-red-50/95 text-red-900"
             }`}
           >
             <ErrorIcon code={submitError.code} />
             <div className="min-w-0">
               <p className="text-sm font-semibold">{submitError.title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed opacity-90">
-                {submitError.detail}
-              </p>
+              <p className="mt-1 text-sm leading-relaxed">{submitError.detail}</p>
             </div>
           </div>
         )}
