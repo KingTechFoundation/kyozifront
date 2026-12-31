@@ -484,10 +484,10 @@ export function LoanApplicationDocumentPreview({
                 </tr>
               </thead>
               <tbody>
-                {page2.guarantors.map((g, idx) => (
-                  <tr key={idx}>
+                {page2.guarantors.slice(0, 1).map((g) => (
+                  <tr key="guarantor">
                     <td className="border border-navy-900/40 px-2.5 py-2 font-semibold">
-                      {idx + 1}.
+                      1.
                     </td>
                     <td className="border border-navy-900/40 px-2.5 py-2 font-medium text-navy-900">
                       {g.name || "—"}
@@ -500,7 +500,7 @@ export function LoanApplicationDocumentPreview({
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={g.signatureDataUrl}
-                          alt={`Guarantor ${idx + 1} signature`}
+                          alt="Guarantor signature"
                           className="h-12 w-full object-contain"
                         />
                       ) : (

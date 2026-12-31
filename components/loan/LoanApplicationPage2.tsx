@@ -68,34 +68,17 @@ function validatePage2(data: LoanApplicationPage2Data): LoanPage2FieldErrors {
   // Guarantor 1 is required
   const g1 = data.guarantors[0];
   if (g1.name.trim().length < 2) {
-    errors.guarantor0Name = "Enter Guarantor 1's full name.";
+    errors.guarantor0Name = "Enter the guarantor's full name.";
   }
   if (g1.phone.trim().length < 7) {
-    errors.guarantor0Phone = "Enter Guarantor 1's phone number.";
+    errors.guarantor0Phone = "Enter the guarantor's phone number.";
   }
   if (!g1.signatureDataUrl) {
-    errors.guarantor0Signature = "Guarantor 1 signature/stamp is required.";
+    errors.guarantor0Signature = "The guarantor's signature or stamp is required.";
   }
   if (!g1.date) {
-    errors.guarantor0Date = "Select the date for Guarantor 1.";
+    errors.guarantor0Date = "Select the date for the guarantor.";
   }
-
-  // Guarantors 2 & 3 are optional, but if started, require name & signature
-  ([1, 2] as const).forEach((idx) => {
-    const g = data.guarantors[idx];
-    const hasAnyInput =
-      Boolean(g.name.trim()) ||
-      Boolean(g.phone.trim()) ||
-      Boolean(g.signatureDataUrl);
-    if (hasAnyInput) {
-      if (g.name.trim().length < 2) {
-        errors[`guarantor${idx}Name`] = `Enter Guarantor ${idx + 1}'s full name.`;
-      }
-      if (!g.signatureDataUrl) {
-        errors[`guarantor${idx}Signature`] = `Capture Guarantor ${idx + 1}'s signature or clear the row.`;
-      }
-    }
-  });
 
   if (data.consentWitnessName.trim().length < 2) {
     errors.consentWitnessName =
@@ -132,23 +115,8 @@ export function LoanApplicationPage2({
 }: LoanApplicationPage2Props) {
   const [errors, setErrors] = useState<LoanPage2FieldErrors>({});
   const [borrowerSigKey, setBorrowerSigKey] = useState(0);
-  const [showExtraGuarantors, setShowExtraGuarantors] = useState(
-    () =>
-      Boolean(
-        data.guarantors[1].name ||
-          data.guarantors[1].phone ||
-          data.guarantors[1].signatureDataUrl ||
-          data.guarantors[2].name ||
-          data.guarantors[2].phone ||
-          data.guarantors[2].signatureDataUrl
-      )
-  );
 
-  const guarantorStrokesRef = useRef<[PointGroup[], PointGroup[], PointGroup[]]>([
-    [],
-    [],
-    [],
-  ]);
+  const guarantorStrokesRef = useRef<PointGroup[]>([]);
   const witnessStrokesRef = useRef<PointGroup[]>([]);
   const borrowerStrokesRef = useRef<PointGroup[]>([]);
   const thumbInputRef = useRef<HTMLInputElement | null>(null);
@@ -171,25 +139,18 @@ export function LoanApplicationPage2({
   };
 
   const updateGuarantor = <K extends keyof GuarantorEntry>(
-    index: 0 | 1 | 2,
     field: K,
     value: GuarantorEntry[K]
   ) => {
-    const nextGuarantors: [GuarantorEntry, GuarantorEntry, GuarantorEntry] = [
-      data.guarantors[0],
-      data.guarantors[1],
-      data.guarantors[2],
-    ];
-    nextGuarantors[index] = {
-      ...nextGuarantors[index],
-      [field]: value,
-    };
-    onChange({ ...data, guarantors: nextGuarantors });
+    onChange({
+      ...data,
+      guarantors: [{ ...data.guarantors[0], [field]: value }],
+    });
 
-    if (field === "name") clearError(`guarantor${index}Name`);
-    if (field === "phone") clearError(`guarantor${index}Phone`);
-    if (field === "signatureDataUrl") clearError(`guarantor${index}Signature`);
-    if (field === "date") clearError(`guarantor${index}Date`);
+    if (field === "name") clearError("guarantor0Name");
+    if (field === "phone") clearError("guarantor0Phone");
+    if (field === "signatureDataUrl") clearError("guarantor0Signature");
+    if (field === "date") clearError("guarantor0Date");
   };
 
   const handleThumbUpload = (event: ChangeEvent<HTMLInputElement>) => {
@@ -233,9 +194,7 @@ export function LoanApplicationPage2({
     onComplete();
   };
 
-  const visibleIndices: Array<0 | 1 | 2> = showExtraGuarantors
-    ? [0, 1, 2]
-    : [0];
+  const guarantor = data.guarantors[0];
 
   return (
     <form
@@ -291,8 +250,6 @@ export function LoanApplicationPage2({
                         ...data.guarantors[0],
                         name: data.guarantors[0].name || val,
                       },
-                      data.guarantors[1],
-                      data.guarantors[2],
                     ],
                   });
                   clearError("declarantName");
@@ -463,152 +420,103 @@ export function LoanApplicationPage2({
           </div>
         </div>
 
-        {/* Up to 3 Guarantors */}
-        <div className="mt-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-6 overflow-hidden rounded-2xl border border-navy-900/15 bg-white shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-900/10 bg-navy-900 px-4 py-3 text-white sm:px-5">
             <div>
-              <h3 className="text-sm font-semibold text-navy-900">
-                Guarantor Details &amp; Signatures (1–3)
-              </h3>
-              <p className="text-xs text-text-secondary">
-                Guarantor 1 is required. Add Guarantors 2 and 3 if applicable.
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
+                One surety only
               </p>
+              <h3 className="text-sm font-semibold">Guarantor signature card</h3>
             </div>
-            {!showExtraGuarantors && (
-              <button
-                type="button"
-                onClick={() => setShowExtraGuarantors(true)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border-strong bg-white px-3.5 text-xs font-semibold text-navy-900 transition-colors hover:bg-navy-50"
-              >
-                + Add Guarantors 2 &amp; 3
-              </button>
-            )}
+            <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-emerald-100">
+              Required
+            </span>
           </div>
 
-          <div className="mt-4 space-y-4">
-            {visibleIndices.map((idx) => {
-              const g = data.guarantors[idx];
-              const isRequired = idx === 0;
-              return (
-                <div
-                  key={idx}
-                  className="rounded-xl border border-border-subtle bg-white p-4 shadow-2xs sm:p-5"
-                >
-                  <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
-                    <p className="text-sm font-semibold text-navy-900">
-                      Guarantor {idx + 1}{" "}
-                      <span className="text-xs font-medium text-text-muted">
-                        {isRequired ? "(Required)" : "(Optional)"}
-                      </span>
-                    </p>
-                  </div>
+          <div className="grid gap-4 p-4 sm:grid-cols-3 sm:p-5">
+            <div>
+              <label
+                htmlFor="p2-guarantorName"
+                className="block text-xs font-medium text-navy-900 sm:text-sm"
+              >
+                Name of Guarantor <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="p2-guarantorName"
+                type="text"
+                value={guarantor.name}
+                onChange={(e) => updateGuarantor("name", e.target.value)}
+                placeholder="Full name"
+                className={inputClass(errors.guarantor0Name)}
+              />
+              {errors.guarantor0Name && (
+                <p role="alert" className="mt-1 text-xs font-medium text-red-700">
+                  {errors.guarantor0Name}
+                </p>
+              )}
+            </div>
 
-                  <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                    <div>
-                      <label
-                        htmlFor={`p2-guarantor${idx}Name`}
-                        className="block text-xs font-medium text-navy-900 sm:text-sm"
-                      >
-                        Name of Guarantor{" "}
-                        {isRequired && <span className="text-red-600">*</span>}
-                      </label>
-                      <input
-                        id={`p2-guarantor${idx}Name`}
-                        type="text"
-                        value={g.name}
-                        onChange={(e) =>
-                          updateGuarantor(idx, "name", e.target.value)
-                        }
-                        placeholder="Full name"
-                        className={inputClass(errors[`guarantor${idx}Name`])}
-                      />
-                      {errors[`guarantor${idx}Name`] && (
-                        <p
-                          role="alert"
-                          className="mt-1 text-xs font-medium text-red-700"
-                        >
-                          {errors[`guarantor${idx}Name`]}
-                        </p>
-                      )}
-                    </div>
+            <div>
+              <label
+                htmlFor="p2-guarantorPhone"
+                className="block text-xs font-medium text-navy-900 sm:text-sm"
+              >
+                Phone No. <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="p2-guarantorPhone"
+                type="tel"
+                inputMode="tel"
+                value={guarantor.phone}
+                onChange={(e) => updateGuarantor("phone", e.target.value)}
+                placeholder="07XXXXXXXX"
+                className={inputClass(errors.guarantor0Phone)}
+              />
+              {errors.guarantor0Phone && (
+                <p role="alert" className="mt-1 text-xs font-medium text-red-700">
+                  {errors.guarantor0Phone}
+                </p>
+              )}
+            </div>
 
-                    <div>
-                      <label
-                        htmlFor={`p2-guarantor${idx}Phone`}
-                        className="block text-xs font-medium text-navy-900 sm:text-sm"
-                      >
-                        Phone No.{" "}
-                        {isRequired && <span className="text-red-600">*</span>}
-                      </label>
-                      <input
-                        id={`p2-guarantor${idx}Phone`}
-                        type="tel"
-                        inputMode="tel"
-                        value={g.phone}
-                        onChange={(e) =>
-                          updateGuarantor(idx, "phone", e.target.value)
-                        }
-                        placeholder="07XXXXXXXX"
-                        className={inputClass(errors[`guarantor${idx}Phone`])}
-                      />
-                      {errors[`guarantor${idx}Phone`] && (
-                        <p
-                          role="alert"
-                          className="mt-1 text-xs font-medium text-red-700"
-                        >
-                          {errors[`guarantor${idx}Phone`]}
-                        </p>
-                      )}
-                    </div>
+            <div>
+              <label
+                htmlFor="p2-guarantorDate"
+                className="block text-xs font-medium text-navy-900 sm:text-sm"
+              >
+                Date <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="p2-guarantorDate"
+                type="date"
+                value={guarantor.date}
+                onChange={(e) => updateGuarantor("date", e.target.value)}
+                className={inputClass(errors.guarantor0Date)}
+              />
+              {errors.guarantor0Date && (
+                <p role="alert" className="mt-1 text-xs font-medium text-red-700">
+                  {errors.guarantor0Date}
+                </p>
+              )}
+            </div>
+          </div>
 
-                    <div>
-                      <label
-                        htmlFor={`p2-guarantor${idx}Date`}
-                        className="block text-xs font-medium text-navy-900 sm:text-sm"
-                      >
-                        Date{" "}
-                        {isRequired && <span className="text-red-600">*</span>}
-                      </label>
-                      <input
-                        id={`p2-guarantor${idx}Date`}
-                        type="date"
-                        value={g.date}
-                        onChange={(e) =>
-                          updateGuarantor(idx, "date", e.target.value)
-                        }
-                        className={inputClass(errors[`guarantor${idx}Date`])}
-                      />
-                      {errors[`guarantor${idx}Date`] && (
-                        <p
-                          role="alert"
-                          className="mt-1 text-xs font-medium text-red-700"
-                        >
-                          {errors[`guarantor${idx}Date`]}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="mt-4">
-                    <SignaturePadField
-                      id={`p2-guarantor${idx}Signature`}
-                      label={`Guarantor ${idx + 1} Signature / Stamp`}
-                      helperText="Guarantor signs here using the pen or finger."
-                      guideText="Sign above this line"
-                      required={isRequired}
-                      compact
-                      value={g.signatureDataUrl}
-                      initialStrokes={guarantorStrokesRef.current[idx]}
-                      error={errors[`guarantor${idx}Signature`]}
-                      onChange={(dataUrl, strokes) => {
-                        if (strokes) guarantorStrokesRef.current[idx] = strokes;
-                        updateGuarantor(idx, "signatureDataUrl", dataUrl);
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+          <div className="border-t border-dashed border-navy-900/15 px-4 pb-5 sm:px-5">
+            <SignaturePadField
+              id="p2-guarantorSignature"
+              label="Guarantor Signature / Stamp"
+              helperText="The single guarantor signs here with a pen or finger."
+              guideText="Sign above this line"
+              required
+              compact
+              value={guarantor.signatureDataUrl}
+              initialStrokes={guarantorStrokesRef.current}
+              error={errors.guarantor0Signature}
+              onChange={(dataUrl, strokes) => {
+                if (strokes) guarantorStrokesRef.current = strokes;
+                updateGuarantor("signatureDataUrl", dataUrl);
+              }}
+            />
           </div>
         </div>
 

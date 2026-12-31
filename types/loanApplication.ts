@@ -53,8 +53,8 @@ export interface LoanApplicationPage2Data {
   borrowerNameKnown: string;
   recommendedLoanAmount: string;
 
-  // Up to 3 guarantor entries (Guarantor 1 required; 2 & 3 optional)
-  guarantors: [GuarantorEntry, GuarantorEntry, GuarantorEntry];
+  // Exactly one guarantor stands surety for the client.
+  guarantors: [GuarantorEntry];
 
   // Translation / understanding evidence
   consentWitnessName: string;

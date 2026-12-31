@@ -6,6 +6,7 @@ import {
   AlertCircle,
   Building2,
   CheckCircle2,
+  BookOpenText,
   FileCheck2,
   FileSpreadsheet,
   LayoutDashboard,
@@ -22,6 +23,7 @@ import {
 import { BossLoansPanel } from "@/components/dashboard/BossLoansPanel";
 import { DisbursementReportPanel } from "@/components/dashboard/DisbursementReportPanel";
 import { StaffAccessTools } from "@/components/dashboard/StaffAccessTools";
+import { LoanFormStructureGuide } from "@/components/loan/LoanFormStructureGuide";
 import { useAuth } from "@/context/AuthContext";
 import {
   createEmployeeAccount,
@@ -42,6 +44,7 @@ import {
 const NAV_ITEMS: readonly DashboardNavItem[] = [
   { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
   { id: "loans", label: "Loan Applications", icon: FileCheck2 },
+  { id: "form-structure", label: "Form Structure", icon: BookOpenText },
   { id: "report", label: "End-of-Day Report", icon: FileSpreadsheet },
   { id: "staff", label: "Staff & Access", icon: Users },
   { id: "audit", label: "Auth Audit Logs", icon: Activity },
@@ -192,6 +195,8 @@ export function BossDashboard() {
       activeTab={activeTab}
       onTabChange={handleTabChange}
     >
+      {activeTab === "form-structure" && <LoanFormStructureGuide />}
+
       {activeTab === "overview" && (
         <div className="space-y-6">
           {/* Live KPI Cards (Total Demand, Total Forms, Approved, Pending) + Pending Forms Queue */}

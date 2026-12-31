@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Banknote,
   BellRing,
+  BookOpenText,
   Building2,
   CheckCircle2,
   ClipboardList,
@@ -30,6 +31,7 @@ import {
 import { DisbursementReportPanel } from "@/components/dashboard/DisbursementReportPanel";
 import { ModulePlaceholderCard } from "@/components/dashboard/ModulePlaceholderCard";
 import { LoanApplicationDocumentPreview } from "@/components/loan/LoanApplicationDocumentPreview";
+import { LoanFormStructureGuide } from "@/components/loan/LoanFormStructureGuide";
 import { useAuth } from "@/context/AuthContext";
 import { useLoanRealtime } from "@/hooks/useLoanRealtime";
 import {
@@ -175,6 +177,7 @@ export function CashierDashboard() {
       icon: FileText,
       badge: approvedReadyCount,
     },
+    { id: "form-structure", label: "Form Structure", icon: BookOpenText },
     { id: "report", label: "End-of-Day Report", icon: FileSpreadsheet },
     { id: "session", label: "Session & Branch", icon: ShieldCheck },
   ];
@@ -303,6 +306,8 @@ export function CashierDashboard() {
           })}
         </div>
       )}
+
+      {activeTab === "form-structure" && <LoanFormStructureGuide />}
 
       {activeTab === "overview" && (
         <div className="space-y-6">

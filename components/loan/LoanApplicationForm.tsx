@@ -95,11 +95,7 @@ function createInitialPage2State(): LoanApplicationPage2Data {
     workingAt: "",
     borrowerNameKnown: "",
     recommendedLoanAmount: "",
-    guarantors: [
-      emptyGuarantor(today),
-      emptyGuarantor(today),
-      emptyGuarantor(today),
-    ],
+    guarantors: [emptyGuarantor(today)],
     consentWitnessName: "",
     consentWitnessSignatureDataUrl: "",
     acceptanceConfirmed: false,
@@ -107,6 +103,27 @@ function createInitialPage2State(): LoanApplicationPage2Data {
     borrowerSignatureDataUrl: "",
     thumbPrintDataUrl: "",
     acceptanceDate: today,
+  };
+}
+
+/** Older records stored three guarantor slots. Editing keeps only the first. */
+function keepSingleGuarantor(
+  page2: LoanApplicationPage2Data
+): LoanApplicationPage2Data {
+  const today = getLocalTodayIsoDate();
+  const first = page2.guarantors?.[0];
+  return {
+    ...page2,
+    guarantors: [
+      first
+        ? {
+            name: first.name ?? "",
+            phone: first.phone ?? "",
+            signatureDataUrl: first.signatureDataUrl ?? "",
+            date: first.date || today,
+          }
+        : emptyGuarantor(today),
+    ],
   };
 }
 
@@ -272,7 +289,9 @@ export function LoanApplicationForm({
     initialRecord ? initialRecord.page1 : createInitialPage1State()
   );
   const [page2Data, setPage2Data] = useState<LoanApplicationPage2Data>(() =>
-    initialRecord ? initialRecord.page2 : createInitialPage2State()
+    initialRecord
+      ? keepSingleGuarantor(initialRecord.page2)
+      : createInitialPage2State()
   );
   const [page3Data, setPage3Data] = useState<LoanApplicationPage3Data>(() =>
     initialRecord ? initialRecord.page3 : createInitialPage3State()
