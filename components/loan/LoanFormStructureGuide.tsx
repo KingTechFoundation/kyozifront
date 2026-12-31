@@ -1,479 +1,477 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  BookOpenText,
-  ChevronLeft,
-  ChevronRight,
-  Printer,
-} from "lucide-react";
+import type { ReactNode } from "react";
+import { Printer } from "lucide-react";
 
-type FieldKind = "Text" | "Phone" | "Amount" | "Date" | "Choice" | "Signature" | "Confirm";
-
-interface StructureField {
-  label: string;
-  kind: FieldKind;
-  required?: boolean;
-  wide?: boolean;
-}
-
-interface StructureBlock {
-  index: string;
-  title: string;
-  note?: string;
-  fields: StructureField[];
-}
-
-interface StructurePage {
-  id: number;
-  kicker: string;
-  title: string;
-  summary: string;
-  blocks: StructureBlock[];
-}
-
-const PAGES: readonly StructurePage[] = [
-  {
-    id: 1,
-    kicker: "Client particulars",
-    title: "Personal data & loan request",
-    summary:
-      "Who the client is, where they live and trade, the amount requested, the penalty clause, and the first signature.",
-    blocks: [
-      {
-        index: "01",
-        title: "Personal data",
-        fields: [
-          { label: "Client type", kind: "Choice", required: true },
-          { label: "Full names", kind: "Text", required: true },
-          { label: "Contacts", kind: "Phone", required: true },
-          { label: "Chairperson name", kind: "Text", required: true },
-          { label: "Chairperson contacts", kind: "Phone", required: true },
-          { label: "Place of residence", kind: "Text", required: true },
-          { label: "Residence street", kind: "Text" },
-          { label: "Residence nearby", kind: "Text" },
-          { label: "Physical address", kind: "Text", wide: true },
-          { label: "Business type", kind: "Text", required: true },
-          { label: "Business location", kind: "Text", required: true },
-          { label: "Business nearby", kind: "Text" },
-          { label: "Next of kin", kind: "Text", required: true },
-          { label: "Relationship", kind: "Text", required: true },
-          { label: "Next of kin telephone", kind: "Phone", required: true },
-        ],
-      },
-      {
-        index: "02",
-        title: "Details of loan applied for",
-        fields: [
-          { label: "Amount taken", kind: "Amount", required: true },
-          { label: "Amount in words", kind: "Text", required: true, wide: true },
-          { label: "Interest", kind: "Amount", required: true },
-          { label: "Amount applied for", kind: "Amount", required: true },
-          { label: "Daily repayment", kind: "Amount", required: true },
-        ],
-      },
-      {
-        index: "03",
-        title: "Penalty",
-        note: "The client acknowledges the penalty terms before the dates are set.",
-        fields: [{ label: "Penalty acknowledged", kind: "Confirm", required: true, wide: true }],
-      },
-      {
-        index: "04",
-        title: "Dates & signature",
-        fields: [
-          { label: "Effective date", kind: "Date", required: true },
-          { label: "Repayment date", kind: "Date", required: true },
-          { label: "Client signature", kind: "Signature", required: true, wide: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 2,
-    kicker: "Surety",
-    title: "One guarantor & acceptance",
-    summary:
-      "A single guarantor declares surety, signs once, and the borrower accepts the loan. Extra guarantor slots are not part of this form.",
-    blocks: [
-      {
-        index: "06",
-        title: "Guarantor declaration",
-        fields: [
-          { label: "Guarantor name", kind: "Text", required: true },
-          { label: "Resident of", kind: "Text", required: true },
-          { label: "Zone", kind: "Text", required: true },
-          { label: "Telephone", kind: "Phone", required: true },
-          { label: "Working at", kind: "Text", required: true },
-          { label: "Borrower known", kind: "Text", required: true },
-          { label: "Recommended amount", kind: "Amount", required: true },
-        ],
-      },
-      {
-        index: "06b",
-        title: "Guarantor signature card",
-        note: "Only this one person stands surety. Name, phone, date, and signature are all required.",
-        fields: [
-          { label: "Name of guarantor", kind: "Text", required: true },
-          { label: "Phone number", kind: "Phone", required: true },
-          { label: "Date", kind: "Date", required: true },
-          { label: "Signature or stamp", kind: "Signature", required: true, wide: true },
-          { label: "Understanding confirmed by", kind: "Text", required: true },
-          { label: "Consent evidence signature", kind: "Signature", required: true, wide: true },
-        ],
-      },
-      {
-        index: "07",
-        title: "Acceptance",
-        fields: [
-          { label: "Borrower accepts the terms", kind: "Confirm", required: true, wide: true },
-          { label: "Name of borrower", kind: "Text", required: true },
-          { label: "Acceptance date", kind: "Date", required: true },
-          { label: "Borrower signature", kind: "Signature", required: true, wide: true },
-          { label: "Thumb print", kind: "Signature", wide: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 3,
-    kicker: "Republic of Uganda",
-    title: "Loan security agreement",
-    summary:
-      "The security the client pledges, plus borrower and witness signature blocks.",
-    blocks: [
-      {
-        index: "A",
-        title: "Security particulars",
-        fields: [
-          { label: "Agreement date", kind: "Date", required: true },
-          { label: "Owner name", kind: "Text", required: true },
-          { label: "Resident of", kind: "Text", required: true },
-          { label: "Zone", kind: "Text", required: true },
-          { label: "Telephone", kind: "Phone", required: true },
-          { label: "Working at", kind: "Text" },
-          { label: "Security item", kind: "Text", required: true, wide: true },
-          { label: "Loan amount", kind: "Amount", required: true },
-          { label: "Security consent", kind: "Confirm", required: true, wide: true },
-        ],
-      },
-      {
-        index: "B",
-        title: "Borrower",
-        fields: [
-          { label: "Borrower name", kind: "Text", required: true },
-          { label: "Borrower telephone", kind: "Phone", required: true },
-          { label: "Borrower signature", kind: "Signature", required: true, wide: true },
-        ],
-      },
-      {
-        index: "C",
-        title: "Witness",
-        fields: [
-          { label: "Witness name", kind: "Text", required: true },
-          { label: "Witness telephone", kind: "Phone", required: true },
-          { label: "Witness signature", kind: "Signature", required: true, wide: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 4,
-    kicker: "The Republic of Uganda",
-    title: "Loan agreement",
-    summary:
-      "Duration, principal, interest, and the total the client agrees to repay.",
-    blocks: [
-      {
-        index: "D",
-        title: "Agreement terms",
-        fields: [
-          { label: "Agreement date", kind: "Date", required: true },
-          { label: "Borrower name", kind: "Text", required: true },
-          { label: "Borrower address", kind: "Text", required: true, wide: true },
-          { label: "Duration (months)", kind: "Text", required: true },
-          { label: "Effective date", kind: "Date", required: true },
-          { label: "Maturity date", kind: "Date", required: true },
-          { label: "Principal", kind: "Amount", required: true },
-          { label: "Interest", kind: "Amount", required: true },
-          { label: "Total repayable", kind: "Amount", required: true },
-          { label: "Agreement confirmed", kind: "Confirm", required: true, wide: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 5,
-    kicker: "Internal sign-off",
-    title: "Acknowledgement by staff",
-    summary:
-      "Field officers, cashier, and supervisor record the visit and disbursement. Nothing here is a client answer.",
-    blocks: [
-      {
-        index: "E",
-        title: "Field officers",
-        fields: [
-          { label: "Field officer 1 name", kind: "Text" },
-          { label: "Field officer 1 signature", kind: "Signature", wide: true },
-          { label: "Field officer 1 date", kind: "Date" },
-          { label: "Field officer 2 name", kind: "Text" },
-          { label: "Field officer 2 signature", kind: "Signature", wide: true },
-          { label: "Field officer 2 date", kind: "Date" },
-        ],
-      },
-      {
-        index: "F",
-        title: "Disbursement note",
-        fields: [
-          { label: "Disbursement amount", kind: "Amount" },
-          { label: "Client name", kind: "Text" },
-          { label: "Principal amount", kind: "Amount" },
-          { label: "Interest amount", kind: "Amount" },
-          { label: "Visit confirmed", kind: "Confirm", wide: true },
-        ],
-      },
-      {
-        index: "G",
-        title: "Cashier & supervisor",
-        fields: [
-          { label: "Cashier name", kind: "Text" },
-          { label: "Cashier signature", kind: "Signature", wide: true },
-          { label: "Cashier date", kind: "Date" },
-          { label: "Supervisor name", kind: "Text" },
-          { label: "Supervisor signature", kind: "Signature", wide: true },
-          { label: "Supervisor date", kind: "Date" },
-        ],
-      },
-    ],
-  },
-];
-
-const KIND_TONE: Record<FieldKind, string> = {
-  Text: "bg-navy-50 text-navy-800",
-  Phone: "bg-sky-50 text-sky-800",
-  Amount: "bg-emerald-50 text-emerald-800",
-  Date: "bg-amber-50 text-amber-800",
-  Choice: "bg-violet-50 text-violet-800",
-  Signature: "bg-rose-50 text-rose-800",
-  Confirm: "bg-orange-50 text-orange-800",
-};
-
-function RuledField({ field }: { field: StructureField }) {
+function Blank({
+  className = "min-w-[7rem]",
+}: {
+  className?: string;
+}) {
   return (
-    <div className={field.wide ? "sm:col-span-2" : ""}>
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[13px] font-medium text-navy-900">
-          {field.label}
-          {field.required ? (
-            <span className="ml-1 text-rose-600" aria-label="required">
-              *
-            </span>
-          ) : null}
-        </p>
-        <span
-          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${KIND_TONE[field.kind]}`}
-        >
-          {field.kind}
-        </span>
-      </div>
-      {field.kind === "Signature" ? (
-        <div className="mt-2 h-14 rounded-lg border border-dashed border-navy-900/25 bg-[repeating-linear-gradient(180deg,transparent,transparent_13px,rgba(16,42,67,0.08)_14px)]" />
-      ) : field.kind === "Confirm" ? (
-        <div className="mt-2 flex items-center gap-2 text-xs text-text-muted">
-          <span className="inline-block h-4 w-4 rounded border border-navy-900/30" />
-          Tick when the clause has been read
-        </div>
-      ) : (
-        <div className="mt-2 border-b border-dotted border-navy-900/35 pb-3" />
-      )}
-    </div>
+    <span
+      className={`mx-1 inline-block border-b border-dotted border-navy-900 align-baseline ${className}`}
+    >
+      {"\u00A0"}
+    </span>
   );
 }
 
-function FolioSheet({ page }: { page: StructurePage }) {
+function FullRule() {
+  return <span className="mt-1 block w-full border-b border-dotted border-navy-900" />;
+}
+
+function Sheet({
+  children,
+  first,
+}: {
+  children: ReactNode;
+  first?: boolean;
+}) {
   return (
-    <article className="relative overflow-hidden rounded-[22px] border border-[#d8c7a6] bg-[#fbf6ec] text-navy-900 shadow-[0_18px_40px_rgba(48,32,12,0.08)] print:break-before-page print:rounded-none print:border-0 print:bg-white print:shadow-none">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-3 bg-[repeating-linear-gradient(180deg,#9a3412_0_10px,transparent_10px_18px)]"
-      />
-      <div className="pointer-events-none absolute right-6 top-8 rotate-[-8deg] select-none text-4xl font-black uppercase tracking-[0.2em] text-navy-900/5 print:hidden">
-        Structure
-      </div>
-
-      <header className="border-b border-[#e4d5b8] px-6 py-5 pl-8 sm:px-8 sm:pl-10">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9a3412]">
-              Kyozzi Investment Ltd · Page {page.id} of 5
-            </p>
-            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">
-              {page.kicker}
-            </p>
-            <h3 className="mt-1 font-serif text-2xl tracking-[-0.02em] text-navy-950">
-              {page.title}
-            </h3>
-          </div>
-          <p className="max-w-xs text-xs leading-relaxed text-text-secondary">
-            {page.summary}
-          </p>
-        </div>
-      </header>
-
-      <div className="space-y-6 px-6 py-6 pl-8 sm:px-8 sm:pl-10">
-        {page.blocks.map((block) => (
-          <section key={block.index}>
-            <div className="mb-3 flex items-center gap-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#c4a574] bg-white text-[11px] font-bold text-[#9a3412]">
-                {block.index}
-              </span>
-              <h4 className="text-sm font-bold uppercase tracking-[0.06em]">
-                {block.title}
-              </h4>
-            </div>
-            {block.note ? (
-              <p className="mb-3 text-xs leading-relaxed text-text-secondary">
-                {block.note}
-              </p>
-            ) : null}
-            <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-              {block.fields.map((field) => (
-                <RuledField key={field.label} field={field} />
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-
-      <footer className="flex items-center justify-between border-t border-[#e4d5b8] px-6 py-3 pl-8 text-[11px] text-text-muted sm:px-8 sm:pl-10">
-        <span>Blank structure · nothing is saved from this view</span>
-        <span>Page {page.id} / 5</span>
-      </footer>
-    </article>
+    <section
+      className={`bg-white px-5 py-7 text-[13px] leading-relaxed text-navy-900 sm:px-10 sm:py-9 sm:text-sm print:break-before-page print:px-2 print:py-2 ${
+        first ? "print:break-before-auto" : "border-t-4 border-surface-page print:border-t-0"
+      }`}
+    >
+      {children}
+    </section>
   );
 }
 
 export function LoanFormStructureGuide() {
-  const [pageIndex, setPageIndex] = useState(0);
-  const page = PAGES[pageIndex];
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
-        return;
-      }
-      if (event.key === "ArrowRight") {
-        setPageIndex((current) => Math.min(PAGES.length - 1, current + 1));
-      }
-      if (event.key === "ArrowLeft") {
-        setPageIndex((current) => Math.max(0, current - 1));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border-subtle bg-white p-5 shadow-[0_2px_10px_rgba(16,42,67,0.03)] sm:flex-row sm:items-center sm:justify-between print:hidden">
-        <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-navy-900 text-emerald-300">
-            <BookOpenText className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="text-lg font-bold tracking-[-0.02em] text-navy-900">
-              Form structure
-            </h2>
-            <p className="mt-0.5 max-w-xl text-sm text-text-secondary">
-              Read the five-page loan form the way it is laid out, without
-              opening a client file or typing an answer. One guarantor only.
-            </p>
-          </div>
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-white p-4 shadow-[0_2px_10px_rgba(16,42,67,0.03)] sm:flex-row sm:items-center sm:justify-between print:hidden">
+        <div>
+          <h2 className="text-base font-semibold text-navy-900">
+            Blank loan form
+          </h2>
+          <p className="mt-0.5 text-sm text-text-secondary">
+            The paper structure, empty. One guarantor, and a supervisor
+            signature after the cashier.
+          </p>
         </div>
         <button
           type="button"
           onClick={() => window.print()}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border-strong bg-white px-4 text-sm font-semibold text-navy-900 transition-colors hover:bg-navy-50"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border-strong bg-white px-4 text-sm font-semibold text-navy-900 hover:bg-navy-50"
         >
           <Printer className="h-4 w-4" aria-hidden="true" />
-          Print blank structure
+          Print blank form
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)] print:block">
-        <nav
-          aria-label="Form pages"
-          className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible print:hidden"
-        >
-          {PAGES.map((item, index) => {
-            const active = index === pageIndex;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setPageIndex(index)}
-                aria-current={active ? "page" : undefined}
-                className={`min-w-[180px] rounded-2xl border px-3.5 py-3 text-left transition-colors lg:min-w-0 ${
-                  active
-                    ? "border-navy-900 bg-navy-900 text-white"
-                    : "border-border-subtle bg-white text-navy-900 hover:bg-navy-50"
-                }`}
-              >
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-[0.14em] ${
-                    active ? "text-emerald-300" : "text-text-muted"
-                  }`}
-                >
-                  Sheet {item.id}
-                </p>
-                <p className="mt-1 text-sm font-semibold leading-snug">
-                  {item.title}
-                </p>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div>
-          <div className="mb-3 flex items-center justify-between print:hidden">
-            <p className="text-xs text-text-muted">
-              Arrow keys move between sheets
+      <article className="mx-auto overflow-hidden rounded-xl border border-navy-900/20 bg-white shadow-sm print:rounded-none print:border-0 print:shadow-none">
+        <Sheet first>
+          <header className="border-b-2 border-navy-900 pb-3 text-center">
+            <h3 className="text-lg font-extrabold tracking-wide sm:text-xl">
+              KYOZZI INVESTMENT LIMITED
+            </h3>
+            <p className="mt-1 text-sm font-bold underline underline-offset-4">
+              LOAN APPLICATION FORM
             </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPageIndex((current) => Math.max(0, current - 1))}
-                disabled={pageIndex === 0}
-                aria-label="Previous page"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border-strong bg-white text-navy-900 disabled:opacity-40"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setPageIndex((current) => Math.min(PAGES.length - 1, current + 1))
-                }
-                disabled={pageIndex === PAGES.length - 1}
-                aria-label="Next page"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border-strong bg-white text-navy-900 disabled:opacity-40"
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+          </header>
+
+          <h4 className="mt-5 text-sm font-bold uppercase">Personal Data</h4>
+          <table className="mt-2 w-full border-collapse border border-navy-900/50 text-xs sm:text-sm">
+            <tbody>
+              <tr>
+                <td className="border border-navy-900/40 px-3 py-2">
+                  Full Names: <Blank className="min-w-[12rem]" />
+                </td>
+                <td className="border border-navy-900/40 px-3 py-2">
+                  Contacts <Blank className="min-w-[8rem]" />
+                </td>
+              </tr>
+              <tr>
+                <td className="border border-navy-900/40 px-3 py-2">
+                  Names of the Chairperson (Residence){" "}
+                  <Blank className="min-w-[8rem]" />
+                </td>
+                <td className="border border-navy-900/40 px-3 py-2">
+                  Contacts <Blank className="min-w-[8rem]" />
+                </td>
+              </tr>
+              <tr>
+                <td className="border border-navy-900/40 px-3 py-2">
+                  Place of Residence <Blank className="min-w-[6rem]" />
+                </td>
+                <td className="border border-navy-900/40 px-3 py-2">
+                  Street <Blank className="min-w-[5rem]" /> Nearby{" "}
+                  <Blank className="min-w-[5rem]" />
+                </td>
+              </tr>
+              <tr>
+                <td colSpan={2} className="border border-navy-900/40 px-3 py-2">
+                  Physical Address <Blank className="min-w-[16rem]" />
+                </td>
+              </tr>
+              <tr>
+                <td colSpan={2} className="border border-navy-900/40 px-3 py-2">
+                  Business type <Blank className="min-w-[6rem]" /> Location{" "}
+                  <Blank className="min-w-[6rem]" /> Nearby{" "}
+                  <Blank className="min-w-[6rem]" />
+                </td>
+              </tr>
+              <tr>
+                <td colSpan={2} className="border border-navy-900/40 px-3 py-2">
+                  Next of kin <Blank className="min-w-[7rem]" /> Relationship{" "}
+                  <Blank className="min-w-[6rem]" /> Tel{" "}
+                  <Blank className="min-w-[6rem]" />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h4 className="mt-6 text-sm font-bold uppercase">
+            Details of Loan Applied For
+          </h4>
+          <div className="mt-2 space-y-2">
+            <p>
+              Amount taken <Blank className="min-w-[16rem]" />
+            </p>
+            <p>
+              in words <Blank className="min-w-[18rem]" />
+            </p>
+            <FullRule />
+            <FullRule />
+            <p className="pt-1">
+              <Blank className="min-w-[10rem]" /> interest{" "}
+              <Blank className="min-w-[10rem]" />
+            </p>
+            <p>
+              Amount applied for <Blank className="min-w-[14rem]" />
+            </p>
+            <p>
+              Loan duration 30 days but the repayment is on everyday basis i.e.,{" "}
+              <Blank className="min-w-[6rem]" /> UGX
+            </p>
+            <p>
+              Be paid regularly on both the principal and interest until 30th day
+              when the whole total loan amount is fully paid.
+            </p>
+          </div>
+
+          <h4 className="mt-6 text-sm font-bold uppercase">Penalty</h4>
+          <p className="mt-2">
+            Note that failure to pay in time as stipulated above 30% interest
+            will be applied on the remaining balance on the 3rd day immediately
+            after the expiration date and must be paid in a period not exceeding
+            next 30 days.
+          </p>
+
+          <div className="mt-5 space-y-2">
+            <p>
+              <strong>4.(a) Effective date of Loan</strong>
+            </p>
+            <FullRule />
+            <p className="pt-2">
+              <strong>(b). Repayment date of the Loan</strong>
+            </p>
+            <FullRule />
+            <p className="pt-3">
+              <strong>5. Signature</strong> <Blank className="min-w-[16rem]" />
+            </p>
+          </div>
+        </Sheet>
+
+        <Sheet>
+          <h4 className="text-sm font-bold uppercase">6. Guarantor Consent</h4>
+          <p className="mt-3 leading-loose">
+            I/We <Blank className="min-w-[8rem]" /> Resident of{" "}
+            <Blank className="min-w-[6rem]" /> Zone{" "}
+            <Blank className="min-w-[6rem]" /> Tel no.{" "}
+            <Blank className="min-w-[6rem]" /> Working at{" "}
+            <Blank className="min-w-[7rem]" /> Hereby declare in certain terms
+            that I know Mr./Miss/Mrs. <Blank className="min-w-[8rem]" /> And I
+            stand surety and guarantee that I will pay his/her loan with the
+            accrued interest in the event that he/she fails to pay regardless of
+            the circumstances and I therefore recommend him/her for the loan
+            amount equal to <Blank className="min-w-[12rem]" />.
+          </p>
+
+          <table className="mt-4 w-full border-collapse border border-navy-900/50 text-xs sm:text-sm">
+            <thead>
+              <tr>
+                <th className="border border-navy-900/40 px-2 py-2 text-left font-semibold">
+                  Name of Guarantor in own handwriting
+                </th>
+                <th className="border border-navy-900/40 px-2 py-2 text-left font-semibold">
+                  Phone No.
+                </th>
+                <th className="border border-navy-900/40 px-2 py-2 text-left font-semibold">
+                  Signature / Stamp
+                </th>
+                <th className="border border-navy-900/40 px-2 py-2 text-left font-semibold">
+                  Date
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="border border-navy-900/40 px-2 py-4">1.</td>
+                <td className="border border-navy-900/40 px-2 py-4" />
+                <td className="border border-navy-900/40 px-2 py-4" />
+                <td className="border border-navy-900/40 px-2 py-4" />
+              </tr>
+            </tbody>
+          </table>
+
+          <p className="mt-4">
+            I/We also state that we have read and understood or been translated
+            and explained about terms above and we fully understand them and we
+            hereby append our signatures as evidence for having understood the
+            above terms under which we consented to stand surety to the borrower
+            signed below.
+          </p>
+          <p className="mt-3">
+            Name <Blank className="min-w-[12rem]" /> Signature{" "}
+            <Blank className="min-w-[10rem]" />
+          </p>
+
+          <h4 className="mt-6 text-sm font-bold uppercase">7. Acceptance</h4>
+          <p className="mt-2">
+            I/We accept the approved loan upon terms and conditions contained in
+            the loan agreement between Kyozzi Investments Limited and
+            myself/ourselves AND hereby confirm that I/We have fully understood
+            the implications of the conditions contained in the loan agreement
+            and that the information I/We have given above is true and accurate
+            to the best of our/my knowledge.
+          </p>
+
+          <div className="mt-5 grid gap-6 sm:grid-cols-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.04em]">
+                Thumb Print
+              </p>
+              <div className="mt-2 h-24 w-28 border border-navy-900/40" />
+            </div>
+            <div className="space-y-3">
+              <p>
+                Name of Borrower
+                <Blank className="mt-2 block min-w-0 w-full" />
+              </p>
+              <p>
+                Borrower&apos;s signature
+                <Blank className="mt-2 block min-w-0 w-full" />
+              </p>
+              <p>
+                Date <Blank className="min-w-[8rem]" />
+              </p>
             </div>
           </div>
+        </Sheet>
 
-          <div className="print:hidden">
-            <FolioSheet page={page} />
+        <Sheet>
+          <div className="text-center">
+            <p className="text-sm font-bold uppercase tracking-[0.12em]">
+              Republic of Uganda
+            </p>
+            <p className="mt-1 text-base font-bold">Loan Security Agreement</p>
+            <p className="mt-2 text-right">
+              Date: <Blank className="min-w-[8rem]" />
+            </p>
           </div>
-          <div className="hidden space-y-6 print:block">
-            {PAGES.map((item) => (
-              <FolioSheet key={item.id} page={item} />
-            ))}
+          <p className="mt-4 leading-loose">
+            I/We <Blank className="min-w-[8rem]" /> resident of{" "}
+            <Blank className="min-w-[6rem]" /> zone{" "}
+            <Blank className="min-w-[6rem]" /> Tel no.{" "}
+            <Blank className="min-w-[6rem]" /> working at{" "}
+            <Blank className="min-w-[7rem]" /> hereby tender in my{" "}
+            <Blank className="min-w-[14rem]" /> as security for a loan amount of
+            UGX <Blank className="min-w-[8rem]" /> with KYOZZI INVESTMENTS
+            LIMITED. I further state and consent that, in case of loan default,
+            KYOZZI INVESTMENTS LIMITED shall be at liberty to sell and liquidate
+            the security mentioned above to recover the loan amount outstanding
+            plus interests and costs incurred during recovery.
+          </p>
+
+          <div className="mt-8 grid gap-8 sm:grid-cols-2">
+            <div className="space-y-3">
+              <p className="font-semibold">Names of Borrower</p>
+              <Blank className="block min-w-0 w-full" />
+              <p className="pt-2 font-semibold">Sign</p>
+              <Blank className="block min-w-0 w-full" />
+              <p>Borrower</p>
+              <p>
+                Tel: <Blank className="min-w-[8rem]" />
+              </p>
+            </div>
+            <div className="space-y-3">
+              <p className="font-semibold">Names of the witness</p>
+              <Blank className="block min-w-0 w-full" />
+              <p className="pt-2 font-semibold">Sign</p>
+              <Blank className="block min-w-0 w-full" />
+              <p>Witness</p>
+              <p>
+                Tel: <Blank className="min-w-[8rem]" />
+              </p>
+            </div>
           </div>
-        </div>
-      </div>
+        </Sheet>
+
+        <Sheet>
+          <div className="text-center">
+            <p className="text-sm font-bold uppercase tracking-[0.12em]">
+              The Republic of Uganda
+            </p>
+            <p className="mt-1 text-base font-bold underline underline-offset-4">
+              Loan Agreement
+            </p>
+          </div>
+          <div className="mt-4 space-y-3">
+            <p>
+              Made this <Blank className="min-w-[6rem]" /> day{" "}
+              <Blank className="min-w-[12rem]" />.
+            </p>
+            <p>
+              KYOZZI INVESTMENTS LIMITED “the Lender” which expression shall
+              where the context so permits include the successors in title,
+              attorneys and assigns) of one hand,
+            </p>
+            <p>
+              And <Blank className="min-w-[12rem]" /> of
+            </p>
+            <p>
+              (Herein called “the borrower” which expression shall where the
+              context so permits include its/his/her. Borrower has requested
+              for a loan from the Lender and the Lender is willing to grant
+              such request.)
+            </p>
+            <p className="font-bold uppercase">
+              It is hereby agreed between the Lender and Borrower as follows
+            </p>
+            <p>
+              The Borrower accepts from the Lender, a sum of money as indicated
+              as “Principal” herein below (herein called “the Loan”) upon the
+              following Terms &amp; Conditions.
+            </p>
+            <p>
+              The Loan shall be for the duration of{" "}
+              <Blank className="min-w-[4rem]" /> MONTHS with effect from the{" "}
+              <Blank className="min-w-[4rem]" /> day of{" "}
+              <Blank className="min-w-[6rem]" /> 20
+            </p>
+            <p>
+              The Borrower undertakes to repay the Loan in full plus the sum of
+              Interest charged as stated herein below within a period not
+              exceeding the said duration, that is to say on or before the day
+              of <Blank className="min-w-[8rem]" /> 20{" "}
+              <Blank className="min-w-[3rem]" /> (herein called “the maturity
+              date”).
+            </p>
+            <p>
+              The Loan shall attract an interest throughout its duration and
+              upon default to pay on time, the defaulter shall then be charged
+              at all costs, fees and charges incidental to the recovery of the
+              outstanding loan and accrued interests.
+            </p>
+            <p>
+              Subject to consent of the Lender, Borrower may pay the Loan
+              (whether wholly or partly) together with the interest charged
+              herein prior to the maturity date and will not be penalized for
+              such premature payment.
+            </p>
+            <p>
+              The total amount of the Loan borrowed and repayable with interest
+              on or before the maturity date is as follows:
+            </p>
+            <table className="w-full max-w-md border-collapse border border-navy-900/50">
+              <tbody>
+                <tr>
+                  <th className="w-1/2 border border-navy-900/40 px-3 py-2 text-left font-semibold">
+                    Principal
+                  </th>
+                  <td className="border border-navy-900/40 px-3 py-2" />
+                </tr>
+                <tr>
+                  <th className="border border-navy-900/40 px-3 py-2 text-left font-semibold">
+                    Interest
+                  </th>
+                  <td className="border border-navy-900/40 px-3 py-2" />
+                </tr>
+                <tr>
+                  <th className="border border-navy-900/40 px-3 py-2 text-left font-semibold">
+                    Total repayable
+                  </th>
+                  <td className="border border-navy-900/40 px-3 py-2" />
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              The borrower hereby pledges, presents and hands over to the lender
+              the articles/properties indicated in the schedule to this
+              agreement etc. as security for the Loan.
+            </p>
+            <p>
+              The borrower hereby empowers and authorizes the Lender upon the
+              borrower’s default in paying the loan, to realize or otherwise
+              deal with the said security/securities in any lawful way he may
+              deem appropriate, and without need for a court order including
+              sale completing for purpose of recovering any outstanding sum of
+              the loan.
+            </p>
+            <p>
+              If any party to this agreement is other than an individual natural
+              person e.g. a company, partnership, Trust etc., the individual
+              person signing on such party’s behalf hereby represents and
+              warrants that all steps, actions and requirements have been taken
+              under the entity’s governing instrument to authorize the entry
+              into this loan agreement, and in the event of lack of authority
+              shall be personally responsible for the loan hereby granted and
+              liable for its full repayment as the actual Borrower; and any
+              breach of any representation contained herein shall be construed a
+              material breach of the loan agreement.
+            </p>
+          </div>
+        </Sheet>
+
+        <Sheet>
+          <h4 className="text-center text-sm font-bold uppercase underline underline-offset-4">
+            Acknowledgement by Staff
+          </h4>
+          <div className="mt-5 space-y-3">
+            <p>
+              I / We: (1) <Blank className="min-w-[12rem]" /> Sign{" "}
+              <Blank className="min-w-[8rem]" />
+            </p>
+            <p className="pl-12 sm:pl-16">
+              (2) <Blank className="min-w-[12rem]" /> Sign{" "}
+              <Blank className="min-w-[8rem]" />
+            </p>
+            <p>being a Loans Officer(s) of KYOZZI INVESTMENT LTD.</p>
+            <p>
+              I/We acknowledge disbursement of{" "}
+              <Blank className="min-w-[8rem]" /> as a loan amount for{" "}
+              <Blank className="min-w-[10rem]" /> and acknowledge to have
+              visited his or her work place and home.
+            </p>
+            <p>
+              The information given by him or her about the occupation/work is
+              true.
+            </p>
+            <p>
+              And he/she qualifies for the loan amount of{" "}
+              <Blank className="min-w-[8rem]" /> as principle and{" "}
+              <Blank className="min-w-[7rem]" /> as interest being agreed to be
+              paid within a period of 30 days.
+            </p>
+          </div>
+
+          <div className="mt-8 space-y-4">
+            <p className="font-semibold">Cash out by:</p>
+            <p>
+              Cashier: <Blank className="min-w-[12rem]" /> Sign:{" "}
+              <Blank className="min-w-[8rem]" />
+            </p>
+            <p>
+              Supervisor: <Blank className="min-w-[12rem]" /> Sign:{" "}
+              <Blank className="min-w-[8rem]" />
+            </p>
+          </div>
+        </Sheet>
+      </article>
     </div>
   );
 }
